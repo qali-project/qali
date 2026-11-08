@@ -21,6 +21,25 @@ Qali is designed to help a team:
 - control access with workspace and project roles;
 - keep its testing data on infrastructure it operates.
 
+## Test repository
+
+Open **Projects**, create a project, then choose **Repository**. Organize cases
+in nested suites or keep them at the project root. A draft needs a title and
+one step; complete each step's action and expected result before marking it
+ready. Descriptions, preconditions and steps use plain text.
+
+Search cases by text, status, tag or suite. Each saved change retains an
+immutable revision under **History**; restoring a version creates a new
+revision. **Deleted cases** and **Deleted suites** let authorized users restore
+assets. A suite must be empty before deletion; restore its parent first.
+Archived projects remain readable and reject repository changes. Administrators
+can restore deleted projects from **Projects → Deleted projects**.
+
+Testers can create and edit cases, and delete or restore their own assets.
+Project settings remain restricted to administrators. If someone changes an
+item while you edit it, Qali preserves your form and asks you to reload before
+saving again.
+
 ## Deployment model
 
 Qali is built for straightforward self-hosting. The default deployment uses

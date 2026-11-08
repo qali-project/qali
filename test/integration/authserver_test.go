@@ -32,6 +32,9 @@ import (
 	"github.com/qali-project/qali/internal/platform/httpserver"
 	"github.com/qali-project/qali/internal/platform/httpserver/openapi"
 	"github.com/qali-project/qali/internal/platform/secret"
+	repositoryhttp "github.com/qali-project/qali/internal/repository/adapter/httpapi"
+	repositorypg "github.com/qali-project/qali/internal/repository/adapter/postgres"
+	repositoryapp "github.com/qali-project/qali/internal/repository/app"
 	workspacehttp "github.com/qali-project/qali/internal/workspace/adapter/httpapi"
 	workspacepg "github.com/qali-project/qali/internal/workspace/adapter/postgres"
 	workspaceapp "github.com/qali-project/qali/internal/workspace/app"
@@ -122,7 +125,7 @@ func newAuthServer(t *testing.T, options ...func(*app.Config)) *authServer {
 		Clock:          c,
 		Logger:         logger,
 		RateLimit:      httpserver.RateLimit{PerSecond: 1000, Burst: 1000},
-		API:            assembly.API(handler, workspacehttp.New(workspaces, logger, httpapi.WriteSession)),
+		API:            assembly.API(handler, workspacehttp.New(workspaces, logger, httpapi.WriteSession), repositoryhttp.New(repositoryapp.New(repositoryapp.Config{Store: store, Repo: repositorypg.Repository{}, Projects: workspaces, Tokens: tokens, Clock: c, NewID: uuid.NewV7}), logger)),
 		APIMiddlewares: []openapi.MiddlewareFunc{handler.Authenticate},
 	}))
 	t.Cleanup(srv.Close)

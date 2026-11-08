@@ -131,11 +131,11 @@ func (a api) GetReadiness(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		if err := a.ready(ctx); err != nil {
 			a.logger.Warn("not ready", "request_id", RequestID(r.Context()), "reason", err.Error())
-			WriteJSON(w, http.StatusServiceUnavailable, openapi.Readiness{Status: openapi.NotReady})
+			WriteJSON(w, http.StatusServiceUnavailable, openapi.Readiness{Status: openapi.ReadinessStatusNotReady})
 			return
 		}
 	}
-	WriteJSON(w, http.StatusOK, openapi.Readiness{Status: openapi.Ready})
+	WriteJSON(w, http.StatusOK, openapi.Readiness{Status: openapi.ReadinessStatusReady})
 }
 
 func (api) GetLiveness(w http.ResponseWriter, _ *http.Request) {

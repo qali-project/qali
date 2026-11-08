@@ -92,6 +92,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code = http.StatusConflict, "account_exists"
 	case errors.Is(err, app.ErrProjectCodeTaken):
 		status, code = http.StatusConflict, "project_code_taken"
+	case errors.Is(err, app.ErrProjectState):
+		status, code = http.StatusConflict, "state_conflict"
 	case errors.Is(err, domain.ErrLastOwner):
 		status, code = http.StatusConflict, "last_owner"
 	case errors.Is(err, app.ErrIfMatchRequired):
@@ -290,6 +292,7 @@ func projectBody(p app.ProjectView) openapi.Project {
 	return openapi.Project{
 		Id: p.ID, Code: p.Code, Name: p.Name, Visibility: openapi.ProjectVisibility(p.Visibility),
 		Version: int(p.Version), CreatedAt: p.CreatedAt.UTC(), Permissions: p.Permissions,
+		Description: &p.Description, ArchivedAt: p.ArchivedAt, DeletedAt: p.DeletedAt,
 	}
 }
 
@@ -310,7 +313,11 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request, workspac
 }
 
 func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request, workspaceID openapi.WorkspaceId, params openapi.ListProjectsParams) {
-	p, err := h.svc.ListProjects(r.Context(), caller(r), workspaceID, page(params.Limit, params.Cursor), meta(r))
+	list := h.svc.ListProjects
+	if params.Deleted != nil && *params.Deleted {
+		list = h.svc.ListDeletedProjects
+	}
+	p, err := list(r.Context(), caller(r), workspaceID, page(params.Limit, params.Cursor), meta(r))
 	if err != nil {
 		h.fail(w, r, err)
 		return

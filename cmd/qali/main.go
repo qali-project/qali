@@ -37,6 +37,9 @@ import (
 	"github.com/qali-project/qali/internal/platform/jobs"
 	"github.com/qali-project/qali/internal/platform/secret"
 	"github.com/qali-project/qali/internal/platform/webui"
+	repositoryhttp "github.com/qali-project/qali/internal/repository/adapter/httpapi"
+	repositorypg "github.com/qali-project/qali/internal/repository/adapter/postgres"
+	repositoryapp "github.com/qali-project/qali/internal/repository/app"
 	workspacehttp "github.com/qali-project/qali/internal/workspace/adapter/httpapi"
 	workspacepg "github.com/qali-project/qali/internal/workspace/adapter/postgres"
 	workspaceapp "github.com/qali-project/qali/internal/workspace/app"
@@ -114,9 +117,10 @@ func migrate(ctx context.Context, logger *slog.Logger, src config.Source) error 
 
 // deps are the assembled services.
 type deps struct {
-	store     *db.Store
-	identity  *app.Service
-	workspace *workspaceapp.Service
+	store      *db.Store
+	identity   *app.Service
+	workspace  *workspaceapp.Service
+	repository *repositoryapp.Service
 }
 
 // services assembles the store and module services from configuration.
@@ -147,7 +151,8 @@ func services(ctx context.Context, cfg config.Config) (deps, error) {
 	ws = workspaceapp.New(workspaceapp.Config{
 		Store: store, Repo: workspacepg.Repository{}, Accounts: svc, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7,
 	})
-	return deps{store: store, identity: svc, workspace: ws}, nil
+	repository := repositoryapp.New(repositoryapp.Config{Store: store, Repo: repositorypg.Repository{}, Projects: ws, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7})
+	return deps{store: store, identity: svc, workspace: ws, repository: repository}, nil
 }
 
 // operatorID names the local operator in audit events.
@@ -227,7 +232,7 @@ func run(ctx context.Context, logger *slog.Logger, src config.Source) error {
 			TrustedProxies: cfg.TrustedProxies,
 			Logger:         logger,
 			Ready:          store.Ready,
-			API:            assembly.API(identity, workspace),
+			API:            assembly.API(identity, workspace, repositoryhttp.New(d.repository, logger)),
 			APIMiddlewares: []openapi.MiddlewareFunc{identity.Authenticate},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

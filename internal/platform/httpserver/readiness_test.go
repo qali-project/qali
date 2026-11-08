@@ -36,7 +36,7 @@ func TestReadyWhenChecksPass(t *testing.T) {
 		_, hadDeadline = ctx.Deadline()
 		return nil
 	})
-	if code != http.StatusOK || body.Status != openapi.Ready {
+	if code != http.StatusOK || body.Status != openapi.ReadinessStatusReady {
 		t.Fatalf("status %d body %+v", code, body)
 	}
 	if !hadDeadline {
@@ -47,7 +47,7 @@ func TestReadyWhenChecksPass(t *testing.T) {
 func TestNotReadyExposesOnlyABoolean(t *testing.T) {
 	reason := errors.New("database qali_app:hunter2@db unavailable: migrations pending at version 2")
 	code, body, logs := readiness(t, func(context.Context) error { return reason })
-	if code != http.StatusServiceUnavailable || body.Status != openapi.NotReady {
+	if code != http.StatusServiceUnavailable || body.Status != openapi.ReadinessStatusNotReady {
 		t.Fatalf("status %d body %+v", code, body)
 	}
 	if !strings.Contains(logs, "migrations pending") {
@@ -57,7 +57,7 @@ func TestNotReadyExposesOnlyABoolean(t *testing.T) {
 
 func TestReadyWithoutChecks(t *testing.T) {
 	code, body, _ := readiness(t, nil)
-	if code != http.StatusOK || body.Status != openapi.Ready {
+	if code != http.StatusOK || body.Status != openapi.ReadinessStatusReady {
 		t.Fatalf("status %d body %+v", code, body)
 	}
 }

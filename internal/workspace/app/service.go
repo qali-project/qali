@@ -676,11 +676,23 @@ func (s *Service) CreateProject(ctx context.Context, c Caller, ws uuid.UUID, in 
 
 // ListProjects lists projects visible to the caller.
 func (s *Service) ListProjects(ctx context.Context, c Caller, ws uuid.UUID, pr PageRequest, m identity.RequestMeta) (Page[ProjectView], error) {
+	return s.listProjects(ctx, c, ws, false, pr, m)
+}
+
+// ListDeletedProjects lists restorable projects visible to an administrator.
+func (s *Service) ListDeletedProjects(ctx context.Context, c Caller, ws uuid.UUID, pr PageRequest, m identity.RequestMeta) (Page[ProjectView], error) {
+	return s.listProjects(ctx, c, ws, true, pr, m)
+}
+
+func (s *Service) listProjects(ctx context.Context, c Caller, ws uuid.UUID, deleted bool, pr PageRequest, m identity.RequestMeta) (Page[ProjectView], error) {
 	sc, err := s.scope(ws, c.UserID, m)
 	if err != nil {
 		return Page[ProjectView]{}, err
 	}
 	binding := "projects|" + ws.String() + "|" + c.UserID.String()
+	if deleted {
+		binding += "|deleted"
+	}
 	var rows []Project
 	var limit int
 	var p authz.Principal
@@ -689,12 +701,15 @@ func (s *Service) ListProjects(ctx context.Context, c Caller, ws uuid.UUID, pr P
 		if p, err = s.require(ctx, q, c, "workspace.read"); err != nil {
 			return err
 		}
+		if deleted && p.Role != authz.RoleOwner && p.Role != authz.RoleWorkspaceAdmin {
+			return ErrForbidden
+		}
 		after, l, err := s.page(binding, pr)
 		if err != nil {
 			return err
 		}
 		limit = l
-		rows, err = s.cfg.Repo.VisibleProjects(ctx, q, c.UserID, p.Role == authz.RoleOwner, after, limit+1)
+		rows, err = s.cfg.Repo.VisibleProjects(ctx, q, c.UserID, p.Role == authz.RoleOwner, deleted, after, limit+1)
 		return err
 	})
 	if err != nil {
@@ -723,6 +738,9 @@ func (s *Service) project(ctx context.Context, q db.Querier, c Caller, id uuid.U
 	proj, err := s.cfg.Repo.Project(ctx, q, id, c.UserID)
 	if err != nil {
 		return p, Project{}, notFound(err)
+	}
+	if proj.DeletedAt != nil {
+		return p, Project{}, ErrNotFound
 	}
 	return p, proj, decision(authz.Decide(p, perm, authz.Resource{Project: access(proj)}))
 }

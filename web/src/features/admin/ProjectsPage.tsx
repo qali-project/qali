@@ -11,6 +11,7 @@ import { FormError, TextField } from "../../components/TextField";
 import { useAuth } from "../auth/AuthContext";
 import { useMemberList } from "./MembersPage";
 import { NotPermitted, WorkspaceState } from "./NotPermitted";
+import { useSensitive } from "./StepUp";
 import {
   adminMessage,
   can,
@@ -31,25 +32,56 @@ const levels = Object.keys(levelLabels) as AccessLevel[];
 export function ProjectsPage() {
   usePageTitle("Projects");
   const ws = useWorkspace();
+  const [deleted, setDeleted] = useState(false);
   if (ws.isPending || ws.isError || !ws.data) return <WorkspaceState query={ws} />;
   return (
     <section aria-labelledby="projects-title">
       <h2 id="projects-title">Projects</h2>
-      <ProjectList ws={ws.data} />
+      {(ws.data.role === "owner" || ws.data.role === "workspace_admin") && (
+        <label>
+          <input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />{" "}
+          Deleted projects
+        </label>
+      )}
+      <ProjectList ws={ws.data} deleted={deleted} />
       {can(ws.data, "projects.create") && <CreateProject ws={ws.data} />}
     </section>
   );
 }
 
-function ProjectList({ ws }: { ws: Workspace }) {
+function ProjectList({ ws, deleted }: { ws: Workspace; deleted: boolean }) {
   const { client } = useAuth();
+  const queries = useQueryClient();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+  const sensitive = useSensitive(setError);
+  const restore = async (project: Project) => {
+    setBusy(project.id);
+    try {
+      const result = await client.POST(
+        "/api/v1/workspaces/{workspaceId}/projects/{projectId}/restore",
+        {
+          params: {
+            path: { workspaceId: ws.id, projectId: project.id },
+            header: { "If-Match": ifMatch(project.version) },
+          },
+        },
+      );
+      if (!result.data) return problemCode(result.error) ?? "request_failed";
+      await queries.invalidateQueries({ queryKey: ["projects", ws.id] });
+    } catch {
+      return "request_failed";
+    } finally {
+      setBusy(undefined);
+    }
+  };
   const projects = useInfiniteQuery({
-    queryKey: ["projects", ws.id],
+    queryKey: ["projects", ws.id, deleted],
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: ProjectList) => last.nextCursor ?? undefined,
     queryFn: async ({ pageParam }) => {
       const { data, error } = await client.GET("/api/v1/workspaces/{workspaceId}/projects", {
-        params: { path: { workspaceId: ws.id }, query: { cursor: pageParam } },
+        params: { path: { workspaceId: ws.id }, query: { cursor: pageParam, deleted } },
       });
       if (error !== undefined || data === undefined) throw new Error("projects unavailable");
       return data;
@@ -58,15 +90,36 @@ function ProjectList({ ws }: { ws: Workspace }) {
   if (projects.isPending) return <p role="status">Loading projects…</p>;
   if (projects.isError) return <p role="alert">Projects could not be loaded. Try again later.</p>;
   const rows = projects.data.pages.flatMap((p) => p.items);
-  if (rows.length === 0) return <p>No projects yet.</p>;
+  if (rows.length === 0) return <p>{deleted ? "No deleted projects." : "No projects yet."}</p>;
   return (
     <>
+      <FormError message={error} />
+      {sensitive.prompt}
       <ul className="plain">
         {rows.map((p) => (
           <li key={p.id}>
             <strong>{p.code}</strong> {p.name} ·{" "}
             {p.visibility === "public" ? "Public" : "Restricted"}
-            {can(p, "projects.manage_access") && (
+            {" · "}
+            {!deleted && (
+              <Link
+                to={inWorkspace(ws, `/projects/${p.id}`)}
+                aria-label={`Open repository ${p.code}`}
+              >
+                Repository
+              </Link>
+            )}
+            {deleted && can(p, "projects.restore") && (
+              <button
+                type="button"
+                disabled={busy !== undefined}
+                onClick={() => void sensitive.run(() => restore(p))}
+              >
+                Restore project {p.code}
+              </button>
+            )}
+            {p.archivedAt && " · Archived"}
+            {!deleted && can(p, "projects.manage_access") && (
               <>
                 {" "}
                 ·{" "}

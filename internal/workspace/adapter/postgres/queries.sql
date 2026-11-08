@@ -101,21 +101,35 @@ VALUES (sqlc.arg(id), qali.current_workspace(), sqlc.arg(code), sqlc.arg(name), 
         sqlc.arg(created_by), sqlc.arg(at), sqlc.arg(at));
 
 -- name: Project :one
-SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version,
+SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version, p.description, p.archived_at, p.deleted_at,
        COALESCE(pm.level, '')::text AS level
 FROM qali.projects p
 LEFT JOIN qali.project_members pm ON pm.project_id = p.id AND pm.user_id = sqlc.arg(user_id)
 WHERE p.id = sqlc.arg(id);
 
 -- name: VisibleProjects :many
-SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version,
+SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version, p.description, p.archived_at, p.deleted_at,
        COALESCE(pm.level, '')::text AS level
 FROM qali.projects p
 LEFT JOIN qali.project_members pm ON pm.project_id = p.id AND pm.user_id = sqlc.arg(user_id)
-WHERE p.id > sqlc.arg(after)
+WHERE p.id > sqlc.arg(after) AND (p.deleted_at IS NOT NULL) = sqlc.arg(deleted)::boolean
   AND (sqlc.arg(see_all)::boolean OR p.visibility = 'public' OR pm.user_id IS NOT NULL)
 ORDER BY p.id
 LIMIT sqlc.arg(row_limit);
+
+-- name: ProjectForUpdate :one
+SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version, p.description, p.archived_at, p.deleted_at,
+       COALESCE(pm.level, '')::text AS level
+FROM qali.projects p
+LEFT JOIN qali.project_members pm ON pm.project_id = p.id AND pm.user_id = sqlc.arg(user_id)
+WHERE p.id = sqlc.arg(id)
+FOR UPDATE OF p;
+
+-- name: SaveProject :exec
+UPDATE qali.projects SET code = sqlc.arg(code), name = sqlc.arg(name), visibility = sqlc.arg(visibility),
+ description = sqlc.arg(description), archived_at = sqlc.narg(archived_at), deleted_at = sqlc.narg(deleted_at),
+ version = version + 1, updated_at = sqlc.arg(at)
+WHERE id = sqlc.arg(id) AND workspace_id = qali.current_workspace();
 
 -- name: ProjectMembers :many
 SELECT user_id, level, version FROM qali.project_members

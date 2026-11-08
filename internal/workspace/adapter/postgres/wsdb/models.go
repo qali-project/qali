@@ -30,6 +30,22 @@ type QaliAuditEvent struct {
 	Hash        []byte
 }
 
+type QaliCaseRevision struct {
+	ID             uuid.UUID
+	WorkspaceID    uuid.UUID
+	ProjectID      uuid.UUID
+	CaseID         uuid.UUID
+	Version        int32
+	Content        []byte
+	Title          string
+	Status         string
+	Tags           []string
+	SearchDocument interface{}
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	Change         string
+}
+
 type QaliEncryptionKey struct {
 	ID         string
 	Scope      string
@@ -151,6 +167,9 @@ type QaliProject struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Version     int32
+	Description string
+	ArchivedAt  *time.Time
+	DeletedAt   *time.Time
 }
 
 type QaliProjectMember struct {
@@ -171,6 +190,12 @@ type QaliRecoveryCode struct {
 	CreatedAt    time.Time
 	UsedAt       *time.Time
 	SupersededAt *time.Time
+}
+
+type QaliRepositoryCounter struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	LastNumber  int64
 }
 
 type QaliSession struct {
@@ -201,6 +226,34 @@ type QaliSetupToken struct {
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
 	UsedAt     *time.Time
+}
+
+type QaliSuite struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ParentID    *uuid.UUID
+	Name        string
+	Position    int32
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
+}
+
+type QaliTestCase struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	SuiteID     *uuid.UUID
+	Number      int64
+	Position    int32
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 }
 
 type QaliUser struct {

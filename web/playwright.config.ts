@@ -18,6 +18,7 @@ const allBrowsers = process.env.QALI_E2E_ALL_BROWSERS === "1";
 const isolated = [
   { name: "admin", testMatch: /admin\.spec\.ts/ },
   { name: "oidc", testMatch: /oidc\.spec\.ts/ },
+  { name: "repository", testMatch: /repository\.spec\.ts/ },
 ];
 const suites = [
   { name: "auth", testMatch: /.*\.spec\.ts/, testIgnore: isolated.map((s) => s.testMatch) },

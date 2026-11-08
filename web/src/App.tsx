@@ -28,6 +28,7 @@ import {
 import { InvitePage } from "./features/admin/InvitePage";
 import { MembersPage } from "./features/admin/MembersPage";
 import { ProjectAccessPage, ProjectsPage } from "./features/admin/ProjectsPage";
+import { RepositoryPage } from "./features/repository/RepositoryPage";
 import { NotFound, WorkspaceState } from "./features/admin/NotPermitted";
 import {
   canAdminister,
@@ -176,6 +177,7 @@ function Gate() {
       <Route path="/w/:workspaceId/security" element={<SecurityPage />} />
       <Route path="/w/:workspaceId" element={<WorkspaceHome />} />
       <Route path="/w/:workspaceId/projects" element={<ProjectsPage />} />
+      <Route path="/w/:workspaceId/projects/:projectId" element={<RepositoryPage />} />
       <Route path="/w/:workspaceId/projects/:projectId/access" element={<ProjectAccessPage />} />
       <Route path="/w/:workspaceId/admin/members" element={<MembersPage />} />
       <Route path="/projects" element={<InPreferredWorkspace path="/projects" />} />

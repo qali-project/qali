@@ -182,20 +182,24 @@ func (Repository) InsertProject(ctx context.Context, tx db.Querier, p app.Projec
 }
 
 type projectRow struct {
-	ID         uuid.UUID
-	Code       string
-	Name       string
-	Visibility string
-	CreatedBy  uuid.UUID
-	CreatedAt  time.Time
-	Version    int32
-	Level      string
+	ID          uuid.UUID
+	Code        string
+	Name        string
+	Visibility  string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	Version     int32
+	Description string
+	ArchivedAt  *time.Time
+	DeletedAt   *time.Time
+	Level       string
 }
 
 func project(r projectRow) app.Project {
 	return app.Project{
 		ID: r.ID, Code: r.Code, Name: r.Name, Visibility: authz.Visibility(r.Visibility), CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt, Version: r.Version, MemberLevel: authz.AccessLevel(r.Level),
+		Description: r.Description, ArchivedAt: r.ArchivedAt, DeletedAt: r.DeletedAt,
 	}
 }
 
@@ -207,13 +211,25 @@ func (Repository) Project(ctx context.Context, tx db.Querier, id, user uuid.UUID
 	return project(projectRow(r)), nil
 }
 
-func (Repository) VisibleProjects(ctx context.Context, tx db.Querier, user uuid.UUID, all bool, after uuid.UUID, limit int) ([]app.Project, error) {
-	rows, err := q(tx).VisibleProjects(ctx, wsdb.VisibleProjectsParams{UserID: user, After: after, SeeAll: all, RowLimit: int32(limit)}) //nolint:gosec // G115: limit is at most 201
+func (Repository) VisibleProjects(ctx context.Context, tx db.Querier, user uuid.UUID, all, deleted bool, after uuid.UUID, limit int) ([]app.Project, error) {
+	rows, err := q(tx).VisibleProjects(ctx, wsdb.VisibleProjectsParams{UserID: user, After: after, SeeAll: all, Deleted: deleted, RowLimit: int32(limit)}) //nolint:gosec // G115: limit is at most 201
 	out := make([]app.Project, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, project(projectRow(r)))
 	}
 	return out, mapErr(err)
+}
+
+func (Repository) ProjectForUpdate(ctx context.Context, tx db.Querier, id, user uuid.UUID) (app.Project, error) {
+	r, err := q(tx).ProjectForUpdate(ctx, wsdb.ProjectForUpdateParams{ID: id, UserID: user})
+	if err != nil {
+		return app.Project{}, mapErr(err)
+	}
+	return project(projectRow(r)), nil
+}
+
+func (Repository) SaveProject(ctx context.Context, tx db.Querier, p app.Project, at time.Time) error {
+	return mapErr(q(tx).SaveProject(ctx, wsdb.SaveProjectParams{ID: p.ID, Code: p.Code, Name: p.Name, Visibility: string(p.Visibility), Description: p.Description, ArchivedAt: p.ArchivedAt, DeletedAt: p.DeletedAt, At: at}))
 }
 
 func (Repository) ProjectMembers(ctx context.Context, tx db.Querier, projectID, after uuid.UUID, limit int) ([]app.ProjectMember, error) {

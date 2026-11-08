@@ -677,6 +677,12 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
+        - name: deleted
+          in: query
+          description: List deleted projects; workspace administrators only.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: Visible projects ordered by ID.
@@ -728,6 +734,46 @@ paths:
                 $ref: "#/components/schemas/Project"
         default:
           $ref: "#/components/responses/Problem"
+    put:
+      {
+        "operationId": "replaceProject",
+        "tags": ["projects"],
+        "responses":
+          {
+            "200":
+              {
+                "description": "Success.",
+                "headers": { "ETag": { "$ref": "#/components/headers/ETag" } },
+                "content":
+                  {
+                    "application/json":
+                      { "schema": { "$ref": "#/components/schemas/Project" } },
+                  },
+              },
+            "default": { "$ref": "#/components/responses/Problem" },
+          },
+        "requestBody":
+          {
+            "required": true,
+            "content":
+              {
+                "application/json":
+                  { "schema": { "$ref": "#/components/schemas/ProjectEdit" } },
+              },
+          },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+      }
+    delete:
+      {
+        "operationId": "deleteProject",
+        "tags": ["projects"],
+        "responses":
+          {
+            "204": { "description": "Success." },
+            "default": { "$ref": "#/components/responses/Problem" },
+          },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+      }
   /api/v1/workspaces/{workspaceId}/projects/{projectId}/members:
     parameters:
       - $ref: "#/components/parameters/WorkspaceId"
@@ -958,6 +1004,575 @@ paths:
                 $ref: "#/components/schemas/LoginPolicy"
         default:
           $ref: "#/components/responses/Problem"
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/suites:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listSuites",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/SuiteList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters":
+            [
+              { "$ref": "#/components/parameters/Limit" },
+              { "$ref": "#/components/parameters/Cursor" },
+              {
+                "name": "deleted",
+                "in": "query",
+                "schema": { "type": "boolean", "default": false },
+              },
+            ],
+        },
+      "post":
+        {
+          "operationId": "createSuite",
+          "tags": ["projects"],
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        { "schema": { "$ref": "#/components/schemas/Suite" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/SuiteInput" } },
+                },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/suites/{suiteId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "suiteId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "getSuite",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        { "schema": { "$ref": "#/components/schemas/Suite" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "put":
+        {
+          "operationId": "replaceSuite",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        { "schema": { "$ref": "#/components/schemas/Suite" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/SuiteInput" } },
+                },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+      "delete":
+        {
+          "operationId": "deleteSuite",
+          "tags": ["projects"],
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/suites/{suiteId}/restore:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "suiteId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "restoreSuite",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        { "schema": { "$ref": "#/components/schemas/Suite" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listCases",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/CaseList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters":
+            [
+              { "$ref": "#/components/parameters/Limit" },
+              { "$ref": "#/components/parameters/Cursor" },
+              {
+                "name": "deleted",
+                "in": "query",
+                "schema": { "type": "boolean", "default": false },
+              },
+              {
+                "name": "q",
+                "in": "query",
+                "schema": { "type": "string", "maxLength": 200 },
+              },
+              {
+                "name": "status",
+                "in": "query",
+                "schema":
+                  {
+                    "type": "string",
+                    "enum": ["draft", "ready", "deprecated"],
+                  },
+              },
+              {
+                "name": "tag",
+                "in": "query",
+                "schema": { "type": "string", "maxLength": 50 },
+              },
+              {
+                "name": "suiteId",
+                "in": "query",
+                "schema": { "type": "string", "format": "uuid" },
+              },
+            ],
+        },
+      "post":
+        {
+          "operationId": "createCase",
+          "tags": ["projects"],
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/TestCase" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/CaseInput" } },
+                },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases/{caseId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "getCase",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/TestCase" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "put":
+        {
+          "operationId": "replaceCase",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/TestCase" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/CaseInput" } },
+                },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+      "delete":
+        {
+          "operationId": "deleteCase",
+          "tags": ["projects"],
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases/{caseId}/restore:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "restoreCase",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/TestCase" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases/{caseId}/revisions:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "listCaseRevisions",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/CaseRevisionList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters":
+            [
+              { "$ref": "#/components/parameters/Limit" },
+              { "$ref": "#/components/parameters/Cursor" },
+            ],
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases/{caseId}/revisions/{revisionId}/restore:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "restoreCaseRevision",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/TestCase" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/archive:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "post":
+        {
+          "operationId": "archiveProject",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/Project" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/unarchive:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "post":
+        {
+          "operationId": "unarchiveProject",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/Project" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/restore:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "post":
+        {
+          "operationId": "restoreProject",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/Project" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        },
+    }
 components:
   securitySchemes:
     sessionCookie:
@@ -1026,6 +1641,233 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    ProjectEdit:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "name", "visibility", "description"],
+        "properties":
+          {
+            "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9]{1,9}$" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "visibility": { "$ref": "#/components/schemas/ProjectVisibility" },
+            "description": { "type": "string", "maxLength": 10000 },
+          },
+      }
+    SuiteInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parentId", "name", "position"],
+        "properties":
+          {
+            "parentId": { "type": ["string", "null"], "format": "uuid" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "position": { "type": "integer", "format": "int32", "minimum": 0 },
+          },
+      }
+    CaseStep:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "data", "expectedResult"],
+        "properties":
+          {
+            "action": { "type": "string", "maxLength": 10000 },
+            "data": { "type": "string", "maxLength": 10000 },
+            "expectedResult": { "type": "string", "maxLength": 10000 },
+          },
+      }
+    CaseContent:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "schemaVersion",
+            "title",
+            "description",
+            "preconditions",
+            "status",
+            "priority",
+            "severity",
+            "type",
+            "tags",
+            "steps",
+          ],
+        "properties":
+          {
+            "schemaVersion": { "type": "integer", "enum": [1] },
+            "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "description": { "type": "string", "maxLength": 10000 },
+            "preconditions": { "type": "string", "maxLength": 10000 },
+            "status":
+              { "type": "string", "enum": ["draft", "ready", "deprecated"] },
+            "priority": { "type": "string", "enum": ["low", "normal", "high"] },
+            "severity":
+              {
+                "type": "string",
+                "enum": ["trivial", "minor", "major", "critical", "blocker"],
+              },
+            "type":
+              {
+                "type": "string",
+                "enum": ["functional", "regression", "smoke", "other"],
+              },
+            "tags":
+              {
+                "type": "array",
+                "maxItems": 20,
+                "items": { "type": "string", "minLength": 1, "maxLength": 50 },
+              },
+            "steps":
+              {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 200,
+                "items": { "$ref": "#/components/schemas/CaseStep" },
+              },
+          },
+      }
+    CaseInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["suiteId", "position", "content"],
+        "properties":
+          {
+            "suiteId": { "type": ["string", "null"], "format": "uuid" },
+            "position": { "type": "integer", "format": "int32", "minimum": 0 },
+            "content": { "$ref": "#/components/schemas/CaseContent" },
+          },
+      }
+    Suite:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "version",
+            "createdBy",
+            "createdAt",
+            "updatedAt",
+            "deletedAt",
+            "parentId",
+            "name",
+            "position",
+            "permissions",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "version": { "type": "integer", "format": "int32", "minimum": 1 },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "updatedAt": { "type": "string", "format": "date-time" },
+            "deletedAt": { "type": ["string", "null"], "format": "date-time" },
+            "parentId": { "type": ["string", "null"], "format": "uuid" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "position": { "type": "integer", "format": "int32", "minimum": 0 },
+            "permissions": { "$ref": "#/components/schemas/Permissions" },
+          },
+      }
+    TestCase:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "version",
+            "createdBy",
+            "createdAt",
+            "updatedAt",
+            "deletedAt",
+            "suiteId",
+            "position",
+            "content",
+            "number",
+            "displayId",
+            "permissions",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "version": { "type": "integer", "format": "int32", "minimum": 1 },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "updatedAt": { "type": "string", "format": "date-time" },
+            "deletedAt": { "type": ["string", "null"], "format": "date-time" },
+            "suiteId": { "type": ["string", "null"], "format": "uuid" },
+            "position": { "type": "integer", "format": "int32", "minimum": 0 },
+            "content": { "$ref": "#/components/schemas/CaseContent" },
+            "number": { "type": "integer", "format": "int64" },
+            "displayId": { "type": "string" },
+            "permissions": { "$ref": "#/components/schemas/Permissions" },
+          },
+      }
+    CaseRevision:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          ["id", "version", "content", "createdBy", "createdAt", "change"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "version": { "type": "integer", "format": "int32" },
+            "content": { "$ref": "#/components/schemas/CaseContent" },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "change": { "type": "string" },
+          },
+      }
+    SuiteList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Suite" },
+              },
+            "nextCursor": { "$ref": "#/components/schemas/NextCursor" },
+          },
+      }
+    CaseList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/TestCase" },
+              },
+            "nextCursor": { "$ref": "#/components/schemas/NextCursor" },
+          },
+      }
+    CaseRevisionList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/CaseRevision" },
+              },
+            "nextCursor": { "$ref": "#/components/schemas/NextCursor" },
+          },
+      }
     WorkspaceRole:
       type: string
       enum: [owner, workspace_admin, qa_lead, tester, viewer]
@@ -1231,6 +2073,9 @@ components:
       additionalProperties: false
       required: [id, code, name, visibility, version, createdAt, permissions]
       properties:
+        description: { "type": "string", "maxLength": 10000 }
+        archivedAt: { "type": ["string", "null"], "format": "date-time" }
+        deletedAt: { "type": ["string", "null"], "format": "date-time" }
         id:
           type: string
           format: uuid
@@ -1536,7 +2381,16 @@ components:
     OidcProvider:
       type: object
       additionalProperties: false
-      required: [issuer, clientId, label, clientSecretSet, status, redirectUri, updatedAt]
+      required:
+        [
+          issuer,
+          clientId,
+          label,
+          clientSecretSet,
+          status,
+          redirectUri,
+          updatedAt,
+        ]
       properties:
         issuer:
           type: string
