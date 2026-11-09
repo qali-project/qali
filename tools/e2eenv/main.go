@@ -32,7 +32,7 @@ func main() {
 
 func run() int {
 	workdir := flag.String("C", ".", "directory to run the command in")
-	suites := flag.String("suites", "auth,admin,oidc,repository", "comma-separated suites, one database each")
+	suites := flag.String("suites", "auth,admin,oidc,repository,attachments", "comma-separated suites, one database each")
 	flag.Parse()
 	args := flag.Args()
 	if len(args) < 3 || args[1] != "--" {

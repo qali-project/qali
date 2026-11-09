@@ -71,6 +71,12 @@ type Page[T any] struct {
 type Projects interface {
 	ProjectContext(context.Context, db.Querier, workspace.Caller, uuid.UUID, bool) (authz.Principal, workspace.Project, error)
 }
+
+// RevisionAssets preserves references owned by the attachment module whenever a
+// case revision is appended or a historical snapshot is restored.
+type RevisionAssets interface {
+	Copy(context.Context, db.Querier, uuid.UUID, uuid.UUID, int32, int32) error
+}
 type Repository interface {
 	Suite(context.Context, db.Querier, uuid.UUID, uuid.UUID) (Suite, error)
 	Suites(context.Context, db.Querier, uuid.UUID, bool, uuid.UUID, int) ([]Suite, error)

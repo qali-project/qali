@@ -28,6 +28,7 @@ type Config struct {
 	Tokens   *crypto.Tokens
 	Clock    clock.Clock
 	NewID    func() (uuid.UUID, error)
+	Assets   RevisionAssets
 }
 type Service struct {
 	cfg     Config
@@ -380,11 +381,13 @@ func (s *Service) ChangeCase(ctx context.Context, c workspace.Caller, ws, p, id 
 			}
 			out = Case{ID: id, CreatedBy: c.UserID, CreatedAt: now, Version: 1}
 		}
+		sourceVersion := int32(0)
 		if action != "create" {
 			out, err = s.cfg.Repo.Case(ctx, tx, p, id)
 			if err != nil {
 				return missing(err)
 			}
+			sourceVersion = out.Version
 		}
 		permission := authz.Permission("repository." + action)
 		if action == "revision_restore" {
@@ -424,6 +427,7 @@ func (s *Service) ChangeCase(ctx context.Context, c workspace.Caller, ws, p, id 
 				return missing(err)
 			}
 			out.Content = revision.Content
+			sourceVersion = revision.Version
 		}
 		if action != "delete" {
 			if err := s.parentChain(ctx, tx, p, uuid.Nil, out.SuiteID, 0); err != nil {
@@ -452,6 +456,14 @@ func (s *Service) ChangeCase(ctx context.Context, c workspace.Caller, ws, p, id 
 		}
 		if err := s.cfg.Repo.InsertRevision(ctx, tx, p, revision); err != nil {
 			return err
+		}
+		if sourceVersion > 0 {
+			if s.cfg.Assets == nil {
+				return errors.New("repository: revision assets not configured")
+			}
+			if err := s.cfg.Assets.Copy(ctx, tx, p, id, sourceVersion, out.Version); err != nil {
+				return err
+			}
 		}
 		out = s.decorate(out, principal, project)
 		return tx.Audit(ctx, audit.Entry{Action: "test_case." + action, TargetType: "test_case", TargetID: id.String(), Outcome: audit.Success, Metadata: map[string]any{"version": out.Version}})

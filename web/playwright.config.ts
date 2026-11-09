@@ -19,6 +19,7 @@ const isolated = [
   { name: "admin", testMatch: /admin\.spec\.ts/ },
   { name: "oidc", testMatch: /oidc\.spec\.ts/ },
   { name: "repository", testMatch: /repository\.spec\.ts/ },
+  { name: "attachments", testMatch: /attachments\.spec\.ts/ },
 ];
 const suites = [
   { name: "auth", testMatch: /.*\.spec\.ts/, testIgnore: isolated.map((s) => s.testMatch) },
@@ -66,6 +67,7 @@ export default defineConfig({
       QALI_KEK_FILE: `${secrets}/${suite.name}/kek`,
       QALI_TOKEN_PEPPER_FILE: `${secrets}/${suite.name}/token_pepper`,
       QALI_PASSWORD_PEPPER_FILE: `${secrets}/${suite.name}/password_pepper`,
+      QALI_BLOB_DIR: `${secrets}/${suite.name}/blobs`,
     },
     url: `${suite.baseURL}/health/live`,
     reuseExistingServer: false,

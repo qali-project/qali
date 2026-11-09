@@ -5,6 +5,7 @@ import { FormError } from "../../components/TextField";
 import type { components } from "../../generated/api";
 import { useAuth } from "../auth/AuthContext";
 import { ifMatch } from "../admin/workspace";
+import { AttachmentPanel, HistoricalAttachments } from "../attachments/AttachmentPanel";
 import { repositoryMessage, type RepositoryPath, type Suite, type TestCase } from "./repository";
 
 type Content = components["schemas"]["CaseContent"];
@@ -339,6 +340,33 @@ export function CaseEditor({ path, initial, suiteId, suites, writable, onSaved, 
           Close case
         </button>
       </div>
+      {initial && (
+        <AttachmentPanel
+          path={path}
+          caseId={initial.id}
+          currentVersion={initial.version}
+          canEdit={!readOnly}
+          editable={
+            !readOnly &&
+            !busy &&
+            !form.formState.isDirty &&
+            tags === initial.content.tags.join(", ") &&
+            suite === (initial.suiteId ?? "") &&
+            position === initial.position
+          }
+          onChanged={async () => {
+            const { data, error } = await client.GET(
+              "/api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases/{caseId}",
+              { params: { path: { ...path, caseId: initial.id } } },
+            );
+            if (!data) {
+              setError(repositoryMessage(error));
+              return;
+            }
+            await onSaved(data);
+          }}
+        />
+      )}
       {history && initial && (
         <RevisionHistory
           path={path}
@@ -419,6 +447,12 @@ function RevisionHistory({
                     </ol>
                   </div>
                 </details>
+                <HistoricalAttachments
+                  path={path}
+                  caseId={current.id}
+                  currentVersion={current.version}
+                  version={r.version}
+                />
                 {writable &&
                   !current.deletedAt &&
                   current.permissions.includes("repository.restore") &&

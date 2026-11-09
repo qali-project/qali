@@ -38,6 +38,7 @@ type Options struct {
 	TrustedProxies []netip.Prefix
 	Clock          clock.Clock
 	MaxBodyBytes   int64
+	MaxUploadBytes int64
 	RateLimit      RateLimit
 	Logger         *slog.Logger
 	Metrics        metrics.Recorder
@@ -95,7 +96,7 @@ func NewHandler(opts Options) http.Handler {
 
 	var h http.Handler = r
 	h = checkOrigin(h, opts.PublicURL)
-	h = LimitBody(h, opts.MaxBodyBytes)
+	h = LimitBodyWithUploads(h, opts.MaxBodyBytes, opts.MaxUploadBytes)
 	h = newLimiter(opts.RateLimit, opts.Clock).middleware(h)
 	h = withClientAddr(h, opts.TrustedProxies)
 	h = recoverPanics(h, opts.Logger)

@@ -105,7 +105,10 @@ COVER_THRESHOLDS := internal/platform/secret=90 internal/platform/crypto=90 \
 	internal/workspace/domain=90 internal/workspace/app=80 \
 	internal/workspace/adapter/httpapi=80 internal/workspace/adapter/postgres=80 \
 	internal/repository/domain=90 internal/repository/app=80 \
-	internal/repository/adapter/httpapi=80 internal/repository/adapter/postgres=80
+	internal/repository/adapter/httpapi=80 internal/repository/adapter/postgres=80 \
+	internal/attachment/domain=90 internal/attachment/app=80 \
+	internal/attachment/adapter/filesystem=80 internal/attachment/adapter/httpapi=80 \
+	internal/attachment/adapter/postgres=80
 
 test-unit: $(WEB_DEPS) docs-test ## Go and frontend unit tests
 	@mkdir -p bin

@@ -1573,6 +1573,195 @@ paths:
           "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
         },
     }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases/{caseId}/attachments:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "listAttachments",
+          "tags": ["projects"],
+          "parameters":
+            [
+              {
+                "name": "version",
+                "in": "query",
+                "schema":
+                  { "type": "integer", "format": "int32", "minimum": 1 },
+                "description": "Case revision; defaults to the current revision.",
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/AttachmentList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "uploadAttachment",
+          "tags": ["projects"],
+          "summary": "Stream a file into encrypted private storage and attach it in a new case revision",
+          "description": "Content-Length is required. Filename and declared media type must match supported content. A stale case version rejects finalization.",
+          "parameters":
+            [
+              { "$ref": "#/components/parameters/IfMatch" },
+              {
+                "name": "filename",
+                "in": "query",
+                "required": true,
+                "schema": { "type": "string", "maxLength": 200 },
+              },
+              {
+                "name": "mediaType",
+                "in": "query",
+                "required": true,
+                "schema": { "type": "string", "maxLength": 100 },
+              },
+            ],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/octet-stream":
+                    { "schema": { "type": "string", "format": "binary" } },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            {
+                              "$ref": "#/components/schemas/AttachmentCreated",
+                            },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases/{caseId}/attachments/{attachmentId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "delete":
+        {
+          "operationId": "removeAttachment",
+          "tags": ["projects"],
+          "summary": "Remove from a new current revision; retained history keeps the file",
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            {
+                              "$ref": "#/components/schemas/AttachmentRemoved",
+                            },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/test-cases/{caseId}/attachments/{attachmentId}/content:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "downloadAttachment",
+          "tags": ["projects"],
+          "summary": "Download an authorized current or historical attachment",
+          "parameters":
+            [
+              {
+                "name": "version",
+                "in": "query",
+                "schema":
+                  { "type": "integer", "format": "int32", "minimum": 1 },
+                "description": "Case revision; defaults to the current revision.",
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Verified bytes, always served as attachment with private no-store caching.",
+                  "content":
+                    {
+                      "application/octet-stream":
+                        { "schema": { "type": "string", "format": "binary" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
 components:
   securitySchemes:
     sessionCookie:
@@ -1641,6 +1830,67 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    Attachment:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "name",
+            "mediaType",
+            "size",
+            "checksum",
+            "createdBy",
+            "createdAt",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "name": { "type": "string", "maxLength": 200 },
+            "mediaType": { "type": "string" },
+            "size": { "type": "integer", "format": "int64" },
+            "checksum": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    AttachmentList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "caseVersion", "maxFileBytes"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "maxItems": 200,
+                "items": { "$ref": "#/components/schemas/Attachment" },
+              },
+            "caseVersion": { "type": "integer", "format": "int32" },
+            "maxFileBytes": { "type": "integer", "format": "int64" },
+          },
+      }
+    AttachmentCreated:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["attachment", "caseVersion"],
+        "properties":
+          {
+            "attachment": { "$ref": "#/components/schemas/Attachment" },
+            "caseVersion": { "type": "integer", "format": "int32" },
+          },
+      }
+    AttachmentRemoved:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["caseVersion"],
+        "properties":
+          { "caseVersion": { "type": "integer", "format": "int32" } },
+      }
     ProjectEdit:
       {
         "type": "object",

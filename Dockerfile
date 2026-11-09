@@ -21,9 +21,11 @@ COPY internal/ internal/
 COPY migrations/ migrations/
 COPY --from=web /src/internal/platform/webui/dist/app/ internal/platform/webui/dist/app/
 RUN go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/qali ./cmd/qali
+RUN mkdir -p /out/blobs
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=go /out/qali /usr/local/bin/qali
+COPY --from=go --chown=65532:65532 /out/blobs /var/lib/qali/blobs
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/qali"]

@@ -40,6 +40,24 @@ Project settings remain restricted to administrators. If someone changes an
 item while you edit it, Qali preserves your form and asks you to reload before
 saving again.
 
+## Case attachments
+
+Save a case, then use **Attachments** to upload PNG, JPEG, PDF, TXT, LOG or CSV
+evidence. Save pending case edits before adding or removing files. Downloads
+require current project access and are served as files, without inline preview.
+
+Each attachment change creates a case revision. Removing a file from the current
+case keeps it while retained history references it and does not release its
+storage quota. Unreferenced, unfinished uploads are cleaned up after 24 hours.
+
+Files are encrypted in the private `encrypted_blobs` Compose volume. Back up
+this volume, PostgreSQL and the mounted encryption key together. Defaults are
+10 MiB per file and 1 GiB per workspace, including retained and pending files.
+Set `QALI_ATTACHMENT_MAX_BYTES` (up to 64 MiB) and
+`QALI_ATTACHMENT_QUOTA_BYTES` in bytes before starting Compose to change limits.
+Native development can set `QALI_BLOB_DIR`; production storage uses an absolute
+path on a private writable volume outside the web root.
+
 ## Deployment model
 
 Qali is built for straightforward self-hosting. The default deployment uses

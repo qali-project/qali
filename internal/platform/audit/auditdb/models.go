@@ -11,6 +11,35 @@ import (
 	"github.com/google/uuid"
 )
 
+type QaliAttachmentObject struct {
+	ID            uuid.UUID
+	WorkspaceID   uuid.UUID
+	Name          string
+	MediaType     string
+	SizeBytes     int64
+	Checksum      string
+	State         string
+	DekID         string
+	KeyNonce      []byte
+	KeyCiphertext []byte
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+}
+
+type QaliAttachmentQuota struct {
+	WorkspaceID uuid.UUID
+	UsedBytes   int64
+}
+
+type QaliAttachmentWorkspaceKey struct {
+	WorkspaceID uuid.UUID
+	ID          string
+	KekVersion  int32
+	Nonce       []byte
+	Ciphertext  []byte
+	CreatedAt   time.Time
+}
+
 type QaliAuditEvent struct {
 	Seq         int64
 	ID          uuid.UUID
@@ -44,6 +73,14 @@ type QaliCaseRevision struct {
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
 	Change         string
+}
+
+type QaliCaseRevisionAttachment struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	CaseID      uuid.UUID
+	Version     int32
+	ObjectID    uuid.UUID
 }
 
 type QaliEncryptionKey struct {
