@@ -51,7 +51,21 @@ func TestAttachmentsAuthorizationLimitsAndEncryption(t *testing.T) {
 	expect(t, tester.attachmentRequest(http.MethodGet, strings.Replace(path, root, otherRoot, 1)+"/"+oid+"/content", nil, ""), http.StatusNotFound)
 	foreignWS := f.secondWorkspace(f.ownerID, "owner")
 	expect(t, f.owner.attachmentRequest(http.MethodGet, strings.Replace(path, f.workspaceP, "/api/v1/workspaces/"+foreignWS, 1)+"/"+oid+"/content", nil, ""), http.StatusNotFound)
-	raw, err := os.ReadFile(filepath.Join(s.blobDir, f.workspace, oid+".blob"))
+	workspaceID, err := uuid.Parse(f.workspace)
+	if err != nil || workspaceID.String() != f.workspace {
+		t.Fatal("expected a canonical workspace UUID")
+	}
+	objectID, err := uuid.Parse(oid)
+	if err != nil || objectID.String() != oid {
+		t.Fatal("expected a canonical attachment UUID")
+	}
+	blobs, err := os.OpenRoot(s.blobDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = blobs.Close() })
+	blobPath := filepath.Join(workspaceID.String(), objectID.String()+".blob")
+	raw, err := blobs.ReadFile(blobPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +81,7 @@ func TestAttachmentsAuthorizationLimitsAndEncryption(t *testing.T) {
 		t.Fatal("database contains attachment content")
 	}
 	raw[len(raw)/2] ^= 1
-	if err := os.WriteFile(filepath.Join(s.blobDir, f.workspace, oid+".blob"), raw, 0600); err != nil {
+	if err := blobs.WriteFile(blobPath, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	corrupted := viewer.attachmentRequest(http.MethodGet, path+"/"+oid+"/content", nil, "")
