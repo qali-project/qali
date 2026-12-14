@@ -15,6 +15,7 @@ import (
 // IdentityWorkspace connects public application ports before serving requests.
 // resolve breaks the construction cycle; no adapters cross module boundaries.
 func IdentityWorkspace(cfg identity.Config, resolve func() *workspace.Service) identity.Config {
+	cfg.Workspaces = func() identity.WorkspaceAccess { return resolve() }
 	cfg.SecurityMember = func(ctx context.Context, q db.Querier, user uuid.UUID) error {
 		return resolve().RequireOIDCMember(ctx, q, user)
 	}

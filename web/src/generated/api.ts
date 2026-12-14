@@ -752,6 +752,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** @description Ordered by ascending position, then ID. Use the opaque nextCursor with the same filters. */
         get: operations["listSuites"];
         put?: never;
         post: operations["createSuite"];
@@ -811,6 +812,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** @description Ordered by ascending position, then ID. Use the opaque nextCursor with the same filters. */
         get: operations["listCases"];
         put?: never;
         post: operations["createCase"];

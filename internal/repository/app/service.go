@@ -89,6 +89,33 @@ func (s *Service) page(binding string, pr workspace.PageRequest) (uuid.UUID, int
 	after, e := s.cursors.Decode(binding, pr.Cursor)
 	return after, l, e
 }
+
+// Include position in the signed binding so the cursor survives removal
+// of the previous row and cannot be moved to another position.
+func (s *Service) positionPage(binding string, pr workspace.PageRequest) (PositionKey, int, error) {
+	limit, err := pagination.Limit(pr.Limit)
+	if err != nil || pr.Cursor == "" {
+		return PositionKey{}, limit, err
+	}
+	raw, token, ok := strings.Cut(pr.Cursor, ".")
+	position, err := strconv.ParseInt(raw, 10, 32)
+	if !ok || token == "" || err != nil || position < 0 {
+		return PositionKey{}, 0, pagination.ErrInvalidCursor
+	}
+	id, err := s.cursors.Decode(binding+"|"+raw, token)
+	return PositionKey{int32(position), id}, limit, err
+}
+
+func positionRows[T any](codec pagination.Codec, binding string, rows []T, limit int, key func(T) PositionKey) ([]T, *string) {
+	if len(rows) <= limit {
+		return rows, nil
+	}
+	last := key(rows[limit-1])
+	pos := strconv.FormatInt(int64(last.Position), 10)
+	cursor := pos + "." + codec.Encode(binding+"|"+pos, last.ID)
+	return rows[:limit], &cursor
+}
+
 func binding(ws, p, user uuid.UUID, kind string, f Filter) string {
 	raw, _ := json.Marshal(f)
 	return ws.String() + "|" + p.String() + "|" + user.String() + "|" + kind + "|" + string(raw)
@@ -145,7 +172,7 @@ func (s *Service) ListSuites(ctx context.Context, c workspace.Caller, ws, p uuid
 		return Page[Suite]{}, e
 	}
 	b := binding(ws, p, c.UserID, "suites", Filter{Deleted: deleted})
-	after, l, e := s.page(b, pr)
+	after, l, e := s.positionPage(b, pr)
 	if e != nil {
 		return Page[Suite]{}, e
 	}
@@ -163,7 +190,7 @@ func (s *Service) ListSuites(ctx context.Context, c workspace.Caller, ws, p uuid
 		}
 		return err
 	})
-	rows, next := pagination.Page(s.cursors, b, rows, l, func(r Suite) uuid.UUID { return r.ID })
+	rows, next := positionRows(s.cursors, b, rows, l, func(r Suite) PositionKey { return PositionKey{r.Position, r.ID} })
 	return Page[Suite]{Items: rows, NextCursor: next}, e
 }
 func (s *Service) GetSuite(ctx context.Context, c workspace.Caller, ws, p, id uuid.UUID, m identity.RequestMeta) (Suite, error) {
@@ -303,7 +330,7 @@ func (s *Service) ListCases(ctx context.Context, c workspace.Caller, ws, p uuid.
 		return Page[Case]{}, e
 	}
 	b := binding(ws, p, c.UserID, "cases", f)
-	after, l, e := s.page(b, pr)
+	after, l, e := s.positionPage(b, pr)
 	if e != nil {
 		return Page[Case]{}, e
 	}
@@ -322,7 +349,7 @@ func (s *Service) ListCases(ctx context.Context, c workspace.Caller, ws, p uuid.
 		}
 		return nil
 	})
-	rows, next := pagination.Page(s.cursors, b, rows, l, func(r Case) uuid.UUID { return r.ID })
+	rows, next := positionRows(s.cursors, b, rows, l, func(r Case) PositionKey { return PositionKey{r.Position, r.ID} })
 	return Page[Case]{Items: rows, NextCursor: next}, e
 }
 func (s *Service) GetCase(ctx context.Context, c workspace.Caller, ws, p, id uuid.UUID, m identity.RequestMeta) (Case, error) {

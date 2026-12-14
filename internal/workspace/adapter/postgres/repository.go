@@ -273,3 +273,12 @@ func (Repository) DeleteProjectMember(ctx context.Context, tx db.Querier, projec
 	}
 	return nil
 }
+
+func (Repository) InsertWorkspace(ctx context.Context, tx db.Querier, name string, at time.Time) error {
+	return mapErr(q(tx).InsertWorkspace(ctx, wsdb.InsertWorkspaceParams{Name: name, At: at}))
+}
+
+func (Repository) ActiveRoles(ctx context.Context, tx db.Querier, user uuid.UUID) ([]string, error) {
+	roles, err := q(tx).ActiveRoles(ctx, user)
+	return roles, mapErr(err)
+}

@@ -155,3 +155,11 @@ RETURNING user_id, level, version;
 -- name: DeleteProjectMember :execrows
 DELETE FROM qali.project_members
 WHERE project_id = sqlc.arg(project_id) AND user_id = sqlc.arg(user_id) AND version = sqlc.arg(version);
+
+-- name: InsertWorkspace :exec
+INSERT INTO qali.workspaces (id, name, created_at, updated_at)
+VALUES (qali.current_workspace(), sqlc.arg(name), sqlc.arg(at), sqlc.arg(at));
+
+-- name: ActiveRoles :many
+-- RLS limits this query to the caller's own memberships.
+SELECT role FROM qali.workspace_members WHERE user_id = sqlc.arg(user_id) AND status = 'active';

@@ -26,8 +26,8 @@ func (Repository) Suite(ctx context.Context, q db.Querier, p, id uuid.UUID) (app
 	r, e := queries(q).Suite(ctx, repodb.SuiteParams{ProjectID: p, ID: id})
 	return suite(r), db.MapError(e)
 }
-func (Repository) Suites(ctx context.Context, q db.Querier, p uuid.UUID, deleted bool, after uuid.UUID, limit int) ([]app.Suite, error) {
-	rows, e := queries(q).Suites(ctx, repodb.SuitesParams{ProjectID: p, Deleted: deleted, After: after, RowLimit: int32(limit)}) //nolint:gosec // limit is validated by pagination (at most201).
+func (Repository) Suites(ctx context.Context, q db.Querier, p uuid.UUID, deleted bool, after app.PositionKey, limit int) ([]app.Suite, error) {
+	rows, e := queries(q).Suites(ctx, repodb.SuitesParams{ProjectID: p, Deleted: deleted, AfterPosition: after.Position, After: after.ID, RowLimit: int32(limit)}) //nolint:gosec // limit is validated by pagination (at most201).
 	out := make([]app.Suite, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, suite(r))
@@ -64,8 +64,8 @@ func (Repository) Case(ctx context.Context, q db.Querier, p, id uuid.UUID) (app.
 	}
 	return caseRow(r)
 }
-func (Repository) Cases(ctx context.Context, q db.Querier, p uuid.UUID, f app.Filter, after uuid.UUID, limit int) ([]app.Case, error) {
-	rows, e := queries(q).Cases(ctx, repodb.CasesParams{ProjectID: p, Deleted: f.Deleted, Search: f.Search, Status: f.Status, Tag: f.Tag, SuiteID: f.SuiteID, After: after, RowLimit: int32(limit)}) //nolint:gosec // validated pagination limit (at most201).
+func (Repository) Cases(ctx context.Context, q db.Querier, p uuid.UUID, f app.Filter, after app.PositionKey, limit int) ([]app.Case, error) {
+	rows, e := queries(q).Cases(ctx, repodb.CasesParams{ProjectID: p, Deleted: f.Deleted, Search: f.Search, Status: f.Status, Tag: f.Tag, SuiteID: f.SuiteID, AfterPosition: after.Position, After: after.ID, RowLimit: int32(limit)}) //nolint:gosec // validated pagination limit (at most201).
 	if e != nil {
 		return nil, db.MapError(e)
 	}

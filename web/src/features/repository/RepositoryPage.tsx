@@ -89,14 +89,8 @@ function Repository({ path, project }: { path: RepositoryPath; project: Project 
       return data;
     },
   });
-  const suiteRows =
-    suites.data?.pages
-      .flatMap((p) => p.items)
-      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id)) ?? [];
-  const caseRows =
-    cases.data?.pages
-      .flatMap((p) => p.items)
-      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id)) ?? [];
+  const suiteRows = suites.data?.pages.flatMap((p) => p.items) ?? [];
+  const caseRows = cases.data?.pages.flatMap((p) => p.items) ?? [];
   const currentSuite = suiteRows.find((s) => s.id === suiteId);
   const writable = !project.archivedAt;
   const refresh = async () => {

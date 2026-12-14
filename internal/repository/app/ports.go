@@ -58,6 +58,11 @@ type SuiteInput struct {
 	Name     string
 	Position int32
 }
+type PositionKey struct {
+	Position int32
+	ID       uuid.UUID
+}
+
 type Filter struct {
 	Deleted             bool
 	Search, Status, Tag string
@@ -79,14 +84,14 @@ type RevisionAssets interface {
 }
 type Repository interface {
 	Suite(context.Context, db.Querier, uuid.UUID, uuid.UUID) (Suite, error)
-	Suites(context.Context, db.Querier, uuid.UUID, bool, uuid.UUID, int) ([]Suite, error)
+	Suites(context.Context, db.Querier, uuid.UUID, bool, PositionKey, int) ([]Suite, error)
 	InsertSuite(context.Context, db.Querier, uuid.UUID, Suite) error
 	SaveSuite(context.Context, db.Querier, uuid.UUID, Suite) error
 	SuiteNotEmpty(context.Context, db.Querier, uuid.UUID, uuid.UUID) (bool, error)
 	SuiteHeight(context.Context, db.Querier, uuid.UUID, uuid.UUID) (int32, error)
 	NextNumber(context.Context, db.Querier, uuid.UUID) (int64, error)
 	Case(context.Context, db.Querier, uuid.UUID, uuid.UUID) (Case, error)
-	Cases(context.Context, db.Querier, uuid.UUID, Filter, uuid.UUID, int) ([]Case, error)
+	Cases(context.Context, db.Querier, uuid.UUID, Filter, PositionKey, int) ([]Case, error)
 	InsertCase(context.Context, db.Querier, uuid.UUID, Case) error
 	SaveCase(context.Context, db.Querier, uuid.UUID, Case) error
 	InsertRevision(context.Context, db.Querier, uuid.UUID, domain.Revision) error

@@ -5,8 +5,8 @@ WHERE workspace_id = qali.current_workspace() AND project_id = sqlc.arg(project_
 -- name: Suites :many
 SELECT * FROM qali.suites
 WHERE workspace_id = qali.current_workspace() AND project_id = sqlc.arg(project_id)
- AND (deleted_at IS NOT NULL) = sqlc.arg(deleted)::boolean AND id > sqlc.arg(after)
-ORDER BY id LIMIT sqlc.arg(row_limit);
+ AND (deleted_at IS NOT NULL) = sqlc.arg(deleted)::boolean AND (position, id) > (sqlc.arg(after_position)::integer, sqlc.arg(after)::uuid)
+ORDER BY position, id LIMIT sqlc.arg(row_limit);
 
 -- name: InsertSuite :exec
 INSERT INTO qali.suites (id, workspace_id, project_id, parent_id, name, position, created_by, created_at, updated_at)
@@ -45,13 +45,13 @@ WHERE c.workspace_id = qali.current_workspace() AND c.project_id = sqlc.arg(proj
 -- name: Cases :many
 SELECT c.*, r.content FROM qali.test_cases c
 JOIN qali.case_revisions r ON (r.workspace_id, r.project_id, r.case_id, r.version) = (c.workspace_id, c.project_id, c.id, c.version)
-WHERE c.workspace_id = qali.current_workspace() AND c.project_id = sqlc.arg(project_id) AND c.id > sqlc.arg(after)
+WHERE c.workspace_id = qali.current_workspace() AND c.project_id = sqlc.arg(project_id) AND (c.position, c.id) > (sqlc.arg(after_position)::integer, sqlc.arg(after)::uuid)
  AND (c.deleted_at IS NOT NULL) = sqlc.arg(deleted)::boolean
  AND (sqlc.arg(search)::text = '' OR r.search_document @@ websearch_to_tsquery('simple', sqlc.arg(search)))
  AND (sqlc.arg(status)::text = '' OR r.status = sqlc.arg(status))
  AND (sqlc.arg(tag)::text = '' OR sqlc.arg(tag) = ANY(r.tags))
  AND (sqlc.narg(suite_id)::uuid IS NULL OR c.suite_id = sqlc.narg(suite_id))
-ORDER BY c.id LIMIT sqlc.arg(row_limit);
+ORDER BY c.position, c.id LIMIT sqlc.arg(row_limit);
 
 -- name: InsertCase :exec
 INSERT INTO qali.test_cases (id, workspace_id, project_id, suite_id, number, position, created_by, created_at, updated_at)

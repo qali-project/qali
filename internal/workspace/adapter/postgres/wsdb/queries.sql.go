@@ -31,6 +31,31 @@ func (q *Queries) AcceptInvitation(ctx context.Context, arg AcceptInvitationPara
 	return result.RowsAffected(), nil
 }
 
+const activeRoles = `-- name: ActiveRoles :many
+SELECT role FROM qali.workspace_members WHERE user_id = $1 AND status = 'active'
+`
+
+// RLS limits this query to the caller's own memberships.
+func (q *Queries) ActiveRoles(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeRoles, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+		items = append(items, role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteProjectMember = `-- name: DeleteProjectMember :execrows
 DELETE FROM qali.project_members
 WHERE project_id = $1 AND user_id = $2 AND version = $3
@@ -155,6 +180,21 @@ func (q *Queries) InsertProjectMember(ctx context.Context, arg InsertProjectMemb
 		arg.Level,
 		arg.At,
 	)
+	return err
+}
+
+const insertWorkspace = `-- name: InsertWorkspace :exec
+INSERT INTO qali.workspaces (id, name, created_at, updated_at)
+VALUES (qali.current_workspace(), $1, $2, $2)
+`
+
+type InsertWorkspaceParams struct {
+	Name string
+	At   time.Time
+}
+
+func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams) error {
+	_, err := q.db.Exec(ctx, insertWorkspace, arg.Name, arg.At)
 	return err
 }
 

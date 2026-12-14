@@ -43,3 +43,14 @@ func (t *Throttle) Succeed() {
 	t.Failures = 0
 	t.NextAllowedAt = time.Time{}
 }
+
+// ReleaseIPAttempt refunds one reservation, retaining unrelated failures.
+func (t *Throttle) ReleaseIPAttempt(now time.Time) {
+	t.Failures = max(0, t.Failures-1)
+	if t.Failures < IPThreshold {
+		t.NextAllowedAt = time.Time{}
+	} else if t.Wait(now) > 0 {
+		// A successful request must not extend an earlier penalty.
+		t.NextAllowedAt = now
+	}
+}

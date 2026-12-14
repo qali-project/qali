@@ -922,3 +922,15 @@ func (s *Service) RemoveProjectMember(ctx context.Context, c Caller, ws, project
 			Metadata: map[string]any{"user_id": user.String()}})
 	})
 }
+
+// BootstrapOwner creates the initial workspace in the installation transaction.
+func (s *Service) BootstrapOwner(ctx context.Context, tx *db.WriteTx, user uuid.UUID, name string, at time.Time) error {
+	if err := s.cfg.Repo.InsertWorkspace(ctx, tx, name, at); err != nil {
+		return err
+	}
+	return s.cfg.Repo.InsertMembership(ctx, tx, user, authz.RoleOwner, at)
+}
+
+func (s *Service) ActiveRoles(ctx context.Context, q db.Querier, user uuid.UUID) ([]string, error) {
+	return s.cfg.Repo.ActiveRoles(ctx, q, user)
+}

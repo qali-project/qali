@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/qali-project/qali/internal/attachment/domain"
-	"github.com/qali-project/qali/internal/authz"
 	identity "github.com/qali-project/qali/internal/identity/app"
 	"github.com/qali-project/qali/internal/platform/audit"
 	"github.com/qali-project/qali/internal/platform/clock"
@@ -22,7 +21,6 @@ import (
 	"github.com/qali-project/qali/internal/platform/jobs"
 	"github.com/qali-project/qali/internal/platform/secret"
 	repository "github.com/qali-project/qali/internal/repository/app"
-	caseDomain "github.com/qali-project/qali/internal/repository/domain"
 	workspace "github.com/qali-project/qali/internal/workspace/app"
 )
 
@@ -88,18 +86,6 @@ func requestScope(ws uuid.UUID, c workspace.Caller, m identity.RequestMeta) (db.
 func keyContext(ws, id uuid.UUID) crypto.Context {
 	return crypto.Context{WorkspaceID: ws.String(), OwnerType: "attachment", OwnerID: id.String(), SecretType: "object_key", SchemaVersion: 1}
 }
-func requireWrite(a repository.AssetAccess) error {
-	if authz.Decide(a.Principal, "repository.update", authz.Resource{Project: &authz.ProjectAccess{Visibility: a.Project.Visibility, MemberLevel: a.Project.MemberLevel}, CreatedBy: a.Case.CreatedBy}) != authz.Allow {
-		return repository.ErrForbidden
-	}
-	if a.Project.ArchivedAt != nil {
-		return caseDomain.ErrArchived
-	}
-	if a.Case.DeletedAt != nil {
-		return repository.ErrNotFound
-	}
-	return nil
-}
 func missing(err error) error {
 	if errors.Is(err, db.ErrNotFound) {
 		return repository.ErrNotFound
@@ -125,10 +111,10 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 		if e != nil {
 			return e
 		}
-		if e := requireWrite(a); e != nil {
+		if e := a.CheckWrite(); e != nil {
 			return e
 		}
-		return caseDomain.CheckVersion(a.Case.Version, in.IfMatch)
+		return a.CheckVersion(in.IfMatch)
 	})
 	if err != nil {
 		return Created{}, err
@@ -160,7 +146,7 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 		if e != nil {
 			return e
 		}
-		if e := caseDomain.CheckVersion(a.Case.Version, in.IfMatch); e != nil {
+		if e := a.CheckVersion(in.IfMatch); e != nil {
 			return e
 		}
 		links, e := s.cfg.Repo.List(ctx, tx, p, id, a.Case.Version)
@@ -219,7 +205,7 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 		if e != nil {
 			return e
 		}
-		if e := caseDomain.CheckVersion(a.Case.Version, in.IfMatch); e != nil {
+		if e := a.CheckVersion(in.IfMatch); e != nil {
 			return e
 		}
 		stored, e := s.cfg.Repo.Object(ctx, tx, oid, true)
@@ -330,7 +316,7 @@ func (s *Service) Remove(ctx context.Context, c workspace.Caller, ws, p, id, oid
 		if e != nil {
 			return e
 		}
-		if e := caseDomain.CheckVersion(a.Case.Version, match); e != nil {
+		if e := a.CheckVersion(match); e != nil {
 			return e
 		}
 		if _, e := s.cfg.Repo.Linked(ctx, tx, p, id, a.Case.Version, oid); e != nil {

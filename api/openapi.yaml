@@ -1014,6 +1014,7 @@ paths:
       "get":
         {
           "operationId": "listSuites",
+          "description": "Ordered by ascending position, then ID. Use the opaque nextCursor with the same filters.",
           "tags": ["projects"],
           "responses":
             {
@@ -1194,6 +1195,7 @@ paths:
       "get":
         {
           "operationId": "listCases",
+          "description": "Ordered by ascending position, then ID. Use the opaque nextCursor with the same filters.",
           "tags": ["projects"],
           "responses":
             {

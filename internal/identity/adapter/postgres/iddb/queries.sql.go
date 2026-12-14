@@ -13,31 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const activeRoles = `-- name: ActiveRoles :many
-SELECT role FROM qali.workspace_members WHERE user_id = $1 AND status = 'active'
-`
-
-// Row-level security limits this to the current user's own memberships.
-func (q *Queries) ActiveRoles(ctx context.Context, userID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, activeRoles, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var role string
-		if err := rows.Scan(&role); err != nil {
-			return nil, err
-		}
-		items = append(items, role)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const advanceTOTPStep = `-- name: AdvanceTOTPStep :execrows
 UPDATE qali.users SET totp_last_step = $1
 WHERE id = $2 AND (totp_last_step IS NULL OR totp_last_step < $1)
@@ -223,28 +198,6 @@ type InsertInstallationParams struct {
 
 func (q *Queries) InsertInstallation(ctx context.Context, arg InsertInstallationParams) error {
 	_, err := q.db.Exec(ctx, insertInstallation, arg.OwnerUserID, arg.PrimaryWorkspaceID, arg.At)
-	return err
-}
-
-const insertMember = `-- name: InsertMember :exec
-INSERT INTO qali.workspace_members (workspace_id, user_id, role, status, created_at, updated_at)
-VALUES ($1, $2, $3, 'active', $4, $4)
-`
-
-type InsertMemberParams struct {
-	WorkspaceID uuid.UUID
-	UserID      uuid.UUID
-	Role        string
-	At          time.Time
-}
-
-func (q *Queries) InsertMember(ctx context.Context, arg InsertMemberParams) error {
-	_, err := q.db.Exec(ctx, insertMember,
-		arg.WorkspaceID,
-		arg.UserID,
-		arg.Role,
-		arg.At,
-	)
 	return err
 }
 
@@ -465,21 +418,6 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 		arg.PasswordHash,
 		arg.At,
 	)
-	return err
-}
-
-const insertWorkspace = `-- name: InsertWorkspace :exec
-INSERT INTO qali.workspaces (id, name, created_at, updated_at) VALUES ($1, $2, $3, $3)
-`
-
-type InsertWorkspaceParams struct {
-	ID   uuid.UUID
-	Name string
-	At   time.Time
-}
-
-func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams) error {
-	_, err := q.db.Exec(ctx, insertWorkspace, arg.ID, arg.Name, arg.At)
 	return err
 }
 

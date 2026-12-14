@@ -19,6 +19,24 @@ type AssetAccess struct {
 	Case      Case
 }
 
+// CheckWrite also supports a read-only preflight before an upload begins.
+func (a AssetAccess) CheckWrite() error {
+	if err := allow(a.Principal, a.Project, "repository.update", a.Case.CreatedBy); err != nil {
+		return err
+	}
+	if err := writable(a.Project); err != nil {
+		return err
+	}
+	if a.Case.DeletedAt != nil {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (a AssetAccess) CheckVersion(match *int32) error {
+	return domain.CheckVersion(a.Case.Version, match)
+}
+
 // AssetContext enforces the same current permissions and project lock used by
 // case edits. Read access includes retained revisions of soft-deleted cases.
 func (s *Service) AssetContext(ctx context.Context, q db.Querier, c workspace.Caller, project, id uuid.UUID, write bool) (AssetAccess, error) {
@@ -30,18 +48,13 @@ func (s *Service) AssetContext(ctx context.Context, q db.Querier, c workspace.Ca
 	if err != nil {
 		return AssetAccess{}, missing(err)
 	}
+	access := AssetAccess{Principal: p, Project: proj, Case: current}
 	if write {
-		if err := allow(p, proj, "repository.update", current.CreatedBy); err != nil {
+		if err := access.CheckWrite(); err != nil {
 			return AssetAccess{}, err
-		}
-		if err := writable(proj); err != nil {
-			return AssetAccess{}, err
-		}
-		if current.DeletedAt != nil {
-			return AssetAccess{}, ErrNotFound
 		}
 	}
-	return AssetAccess{Principal: p, Project: proj, Case: current}, nil
+	return access, nil
 }
 
 // AppendAssetRevision is called only inside the attachment mutation's scoped
@@ -52,7 +65,7 @@ func (s *Service) AppendAssetRevision(ctx context.Context, tx *db.WriteTx, c wor
 		return Case{}, err
 	}
 	out := access.Case
-	if err := domain.CheckVersion(out.Version, match); err != nil {
+	if err := access.CheckVersion(match); err != nil {
 		return Case{}, err
 	}
 	source := out.Version

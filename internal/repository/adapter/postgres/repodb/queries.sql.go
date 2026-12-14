@@ -15,24 +15,25 @@ import (
 const cases = `-- name: Cases :many
 SELECT c.id, c.workspace_id, c.project_id, c.suite_id, c.number, c.position, c.version, c.created_by, c.created_at, c.updated_at, c.deleted_at, r.content FROM qali.test_cases c
 JOIN qali.case_revisions r ON (r.workspace_id, r.project_id, r.case_id, r.version) = (c.workspace_id, c.project_id, c.id, c.version)
-WHERE c.workspace_id = qali.current_workspace() AND c.project_id = $1 AND c.id > $2
- AND (c.deleted_at IS NOT NULL) = $3::boolean
- AND ($4::text = '' OR r.search_document @@ websearch_to_tsquery('simple', $4))
- AND ($5::text = '' OR r.status = $5)
- AND ($6::text = '' OR $6 = ANY(r.tags))
- AND ($7::uuid IS NULL OR c.suite_id = $7)
-ORDER BY c.id LIMIT $8
+WHERE c.workspace_id = qali.current_workspace() AND c.project_id = $1 AND (c.position, c.id) > ($2::integer, $3::uuid)
+ AND (c.deleted_at IS NOT NULL) = $4::boolean
+ AND ($5::text = '' OR r.search_document @@ websearch_to_tsquery('simple', $5))
+ AND ($6::text = '' OR r.status = $6)
+ AND ($7::text = '' OR $7 = ANY(r.tags))
+ AND ($8::uuid IS NULL OR c.suite_id = $8)
+ORDER BY c.position, c.id LIMIT $9
 `
 
 type CasesParams struct {
-	ProjectID uuid.UUID
-	After     uuid.UUID
-	Deleted   bool
-	Search    string
-	Status    string
-	Tag       string
-	SuiteID   *uuid.UUID
-	RowLimit  int32
+	ProjectID     uuid.UUID
+	AfterPosition int32
+	After         uuid.UUID
+	Deleted       bool
+	Search        string
+	Status        string
+	Tag           string
+	SuiteID       *uuid.UUID
+	RowLimit      int32
 }
 
 type CasesRow struct {
@@ -53,6 +54,7 @@ type CasesRow struct {
 func (q *Queries) Cases(ctx context.Context, arg CasesParams) ([]CasesRow, error) {
 	rows, err := q.db.Query(ctx, cases,
 		arg.ProjectID,
+		arg.AfterPosition,
 		arg.After,
 		arg.Deleted,
 		arg.Search,
@@ -456,21 +458,23 @@ func (q *Queries) SuiteNotEmpty(ctx context.Context, arg SuiteNotEmptyParams) (*
 const suites = `-- name: Suites :many
 SELECT id, workspace_id, project_id, parent_id, name, position, version, created_by, created_at, updated_at, deleted_at FROM qali.suites
 WHERE workspace_id = qali.current_workspace() AND project_id = $1
- AND (deleted_at IS NOT NULL) = $2::boolean AND id > $3
-ORDER BY id LIMIT $4
+ AND (deleted_at IS NOT NULL) = $2::boolean AND (position, id) > ($3::integer, $4::uuid)
+ORDER BY position, id LIMIT $5
 `
 
 type SuitesParams struct {
-	ProjectID uuid.UUID
-	Deleted   bool
-	After     uuid.UUID
-	RowLimit  int32
+	ProjectID     uuid.UUID
+	Deleted       bool
+	AfterPosition int32
+	After         uuid.UUID
+	RowLimit      int32
 }
 
 func (q *Queries) Suites(ctx context.Context, arg SuitesParams) ([]QaliSuite, error) {
 	rows, err := q.db.Query(ctx, suites,
 		arg.ProjectID,
 		arg.Deleted,
+		arg.AfterPosition,
 		arg.After,
 		arg.RowLimit,
 	)
