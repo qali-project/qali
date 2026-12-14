@@ -1205,6 +1205,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/cases/{caseId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                runId: string;
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getAttempt"];
+        put?: never;
+        /** @description Append to an active run. Send one step per snapshot step in order. Reuse the same key only for a retry of the same submission. */
+        post: operations["submitAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/defect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeDefect"];
+        post: operations["fileDefect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["listEvidence"];
+        put?: never;
+        post: operations["uploadEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence/{objectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                attemptId: string;
+                objectId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["downloadEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1270,9 +1353,92 @@ export interface components {
             environmentId: string | null;
             environmentName: string;
         };
+        StepResult: {
+            /** @enum {string} */
+            status: "passed" | "failed" | "blocked" | "skipped" | "untested";
+            comment: string;
+        };
+        ManualResult: {
+            /** @enum {string} */
+            status: "passed" | "failed" | "blocked" | "skipped";
+            /** Format: int64 */
+            durationMs: number;
+            comment: string;
+            steps: components["schemas"]["StepResult"][];
+        };
+        Attempt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            caseId: string;
+            /** Format: int32 */
+            sequence: number;
+            /** @enum {string} */
+            status: "passed" | "failed" | "blocked" | "skipped";
+            /** Format: int64 */
+            durationMs: number;
+            comment: string;
+            steps: components["schemas"]["StepResult"][];
+        };
+        CurrentResult: {
+            /** @enum {string} */
+            status: "passed" | "failed" | "blocked" | "skipped" | "untested";
+            /** Format: int32 */
+            sequence: number;
+            /** Format: int64 */
+            durationMs: number;
+        };
+        ExecutionProgress: {
+            /** Format: int32 */
+            executed: number;
+            /** Format: int32 */
+            basisPoints: number;
+            /** Format: int64 */
+            durationMs: number;
+        };
+        Defect: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            attemptId: string;
+            title: string;
+            /** @enum {string} */
+            state: "open" | "resolved";
+            /** Format: int32 */
+            version: number;
+        };
+        DefectInput: {
+            title: string;
+        };
+        DefectChange: {
+            /** @enum {string} */
+            state: "open" | "resolved";
+        };
+        AttemptDetail: {
+            attempt: components["schemas"]["Attempt"];
+            canAttach: boolean;
+            canFile: boolean;
+            canChange: boolean;
+            defect?: components["schemas"]["Defect"];
+        };
+        EvidenceList: {
+            items: components["schemas"]["Attachment"][];
+        };
         RunCase: {
             /** Format: uuid */
             caseId: string;
+            current: components["schemas"]["CurrentResult"];
+            canSubmit: boolean;
             displayId: string;
             /** Format: int32 */
             version: number;
@@ -1299,6 +1465,7 @@ export interface components {
             /** Format: uuid */
             environmentId: string | null;
             environmentName: string;
+            progress: components["schemas"]["ExecutionProgress"];
             cases: components["schemas"]["RunCase"][];
             actions: string[];
         };
@@ -4074,6 +4241,210 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunAssigneeList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAttempt: {
+        parameters: {
+            query: {
+                sequence: number;
+            };
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                runId: string;
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    submitAttempt: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                runId: string;
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualResult"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attempt"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    changeDefect: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The ETag ("<version>") of the representation being changed. Missing answers 428; stale answers 412 (ADR-0003). */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefectChange"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Defect"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    fileDefect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefectInput"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Defect"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadEvidence: {
+        parameters: {
+            query: {
+                filename: string;
+                mediaType: string;
+            };
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                attemptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Success. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attachment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+                projectId: components["parameters"]["ProjectId"];
+                attemptId: string;
+                objectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             default: components["responses"]["Problem"];

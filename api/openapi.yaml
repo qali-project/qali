@@ -2311,6 +2311,289 @@ paths:
             },
         },
     }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/cases/{caseId}/attempts:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "getAttempt",
+          "tags": ["projects"],
+          "parameters":
+            [
+              {
+                "name": "sequence",
+                "in": "query",
+                "required": true,
+                "schema":
+                  { "type": "integer", "format": "int32", "minimum": 1 },
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/AttemptDetail" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "submitAttempt",
+          "tags": ["projects"],
+          "parameters":
+            [
+              {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": true,
+                "schema": { "type": "string", "pattern": "^[!-~]{1,255}$" },
+              },
+            ],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema": { "$ref": "#/components/schemas/ManualResult" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/Attempt" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "description": "Append to an active run. Send one step per snapshot step in order. Reuse the same key only for a retry of the same submission.",
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/defect:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "fileDefect",
+          "tags": ["projects"],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema": { "$ref": "#/components/schemas/DefectInput" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        { "schema": { "$ref": "#/components/schemas/Defect" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "put":
+        {
+          "operationId": "changeDefect",
+          "tags": ["projects"],
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema": { "$ref": "#/components/schemas/DefectChange" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        { "schema": { "$ref": "#/components/schemas/Defect" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "listEvidence",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/EvidenceList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "uploadEvidence",
+          "tags": ["projects"],
+          "parameters":
+            [
+              {
+                "name": "filename",
+                "in": "query",
+                "required": true,
+                "schema": { "type": "string" },
+              },
+              {
+                "name": "mediaType",
+                "in": "query",
+                "required": true,
+                "schema": { "type": "string" },
+              },
+            ],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/octet-stream":
+                    { "schema": { "type": "string", "format": "binary" } },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/Attachment" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence/{objectId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+          {
+            "name": "objectId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "downloadEvidence",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/octet-stream":
+                        { "schema": { "type": "string", "format": "binary" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
 components:
   securitySchemes:
     sessionCookie:
@@ -2508,14 +2791,225 @@ components:
             "environmentName": { "type": "string" },
           },
       }
+    StepResult:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "comment"],
+        "properties":
+          {
+            "status":
+              {
+                "type": "string",
+                "enum": ["passed", "failed", "blocked", "skipped", "untested"],
+              },
+            "comment": { "type": "string", "maxLength": 10000 },
+          },
+      }
+    ManualResult:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "durationMs", "comment", "steps"],
+        "properties":
+          {
+            "status":
+              {
+                "type": "string",
+                "enum": ["passed", "failed", "blocked", "skipped"],
+              },
+            "durationMs":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "maximum": 90071992547409,
+              },
+            "comment": { "type": "string", "maxLength": 10000 },
+            "steps":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/StepResult" },
+                "minItems": 1,
+                "maxItems": 200,
+              },
+          },
+      }
+    Attempt:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "createdBy",
+            "createdAt",
+            "runId",
+            "caseId",
+            "sequence",
+            "status",
+            "durationMs",
+            "comment",
+            "steps",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "runId": { "type": "string", "format": "uuid" },
+            "caseId": { "type": "string", "format": "uuid" },
+            "sequence": { "type": "integer", "format": "int32" },
+            "status":
+              {
+                "type": "string",
+                "enum": ["passed", "failed", "blocked", "skipped"],
+              },
+            "durationMs":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "maximum": 90071992547409,
+              },
+            "comment": { "type": "string", "maxLength": 10000 },
+            "steps":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/StepResult" },
+                "minItems": 1,
+                "maxItems": 200,
+              },
+          },
+      }
+    CurrentResult:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "sequence", "durationMs"],
+        "properties":
+          {
+            "status":
+              {
+                "type": "string",
+                "enum": ["passed", "failed", "blocked", "skipped", "untested"],
+              },
+            "sequence": { "type": "integer", "format": "int32" },
+            "durationMs":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "maximum": 90071992547409,
+              },
+          },
+      }
+    ExecutionProgress:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["executed", "basisPoints", "durationMs"],
+        "properties":
+          {
+            "executed": { "type": "integer", "format": "int32" },
+            "basisPoints": { "type": "integer", "format": "int32" },
+            "durationMs":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "maximum": 90071992547409,
+              },
+          },
+      }
+    Defect:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "createdBy",
+            "createdAt",
+            "attemptId",
+            "title",
+            "state",
+            "version",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "attemptId": { "type": "string", "format": "uuid" },
+            "title": { "type": "string" },
+            "state": { "type": "string", "enum": ["open", "resolved"] },
+            "version": { "type": "integer", "format": "int32" },
+          },
+      }
+    DefectInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title"],
+        "properties":
+          { "title": { "type": "string", "minLength": 1, "maxLength": 200 } },
+      }
+    DefectChange:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["state"],
+        "properties":
+          { "state": { "type": "string", "enum": ["open", "resolved"] } },
+      }
+    AttemptDetail:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["attempt", "canAttach", "canFile", "canChange"],
+        "properties":
+          {
+            "attempt": { "$ref": "#/components/schemas/Attempt" },
+            "canAttach": { "type": "boolean" },
+            "canFile": { "type": "boolean" },
+            "canChange": { "type": "boolean" },
+            "defect": { "$ref": "#/components/schemas/Defect" },
+          },
+      }
+    EvidenceList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Attachment" },
+              },
+          },
+      }
     RunCase:
       {
         "type": "object",
         "additionalProperties": false,
-        "required": ["caseId", "displayId", "version", "assigneeId", "content"],
+        "required":
+          [
+            "caseId",
+            "displayId",
+            "version",
+            "assigneeId",
+            "content",
+            "current",
+            "canSubmit",
+          ],
         "properties":
           {
             "caseId": { "type": "string", "format": "uuid" },
+            "current": { "$ref": "#/components/schemas/CurrentResult" },
+            "canSubmit": { "type": "boolean" },
             "displayId": { "type": "string" },
             "version": { "type": "integer", "format": "int32", "minimum": 1 },
             "assigneeId": { "type": ["string", "null"], "format": "uuid" },
@@ -2539,6 +3033,7 @@ components:
             "environmentId",
             "environmentName",
             "cases",
+            "progress",
             "actions",
           ],
         "properties":
@@ -2557,6 +3052,7 @@ components:
             "planId": { "type": ["string", "null"], "format": "uuid" },
             "environmentId": { "type": ["string", "null"], "format": "uuid" },
             "environmentName": { "type": "string" },
+            "progress": { "$ref": "#/components/schemas/ExecutionProgress" },
             "cases":
               {
                 "type": "array",

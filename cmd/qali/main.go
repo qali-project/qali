@@ -160,7 +160,7 @@ func services(ctx context.Context, cfg config.Config) (deps, error) {
 	ws = workspaceapp.New(workspaceapp.Config{
 		Store: store, Repo: workspacepg.Repository{}, Accounts: svc, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7,
 	})
-	repository := repositoryapp.New(repositoryapp.Config{Store: store, Repo: repositorypg.Repository{}, Projects: ws, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
+	repository := repositoryapp.New(repositoryapp.Config{Jobs: jobs.NewQueue(clock.System{}, uuid.NewV7), Store: store, Repo: repositorypg.Repository{}, Projects: ws, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
 	blobs, err := attachmentfs.New(cfg.BlobDir)
 	if err != nil {
 		store.Close()
@@ -237,6 +237,12 @@ func run(ctx context.Context, logger *slog.Logger, src config.Source) error {
 		logger.Warn("starting while not ready", "reason", err.Error())
 	}
 	worker := jobs.NewWorker(store, jobs.NewQueue(clock.System{}, uuid.NewV7), jobs.WorkerOptions{Logger: logger})
+	worker.Handle("results.expire_keys", func(ctx context.Context, job jobs.Job) error {
+		if job.WorkspaceID == nil {
+			return errors.New("results: missing cleanup scope")
+		}
+		return d.repository.CleanupReplayKeys(ctx, *job.WorkspaceID)
+	})
 	worker.Handle("attachments.cleanup", func(ctx context.Context, job jobs.Job) error {
 		var payload attachmentapp.CleanupPayload
 		if err := json.Unmarshal(job.Payload, &payload); err != nil {

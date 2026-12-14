@@ -94,3 +94,14 @@ func (Repository) Link(ctx context.Context, tx db.Querier, p, c uuid.UUID, v int
 func (Repository) Unlink(ctx context.Context, tx db.Querier, p, c uuid.UUID, v int32, id uuid.UUID) error {
 	return db.MapError(q(tx).Unlink(ctx, attachmentdb.UnlinkParams{ProjectID: p, CaseID: c, Version: v, ID: id}))
 }
+func (Repository) Evidence(ctx context.Context, tx db.Querier, p, id uuid.UUID) ([]app.Object, error) {
+	rows, err := q(tx).Evidence(ctx, attachmentdb.EvidenceParams{ProjectID: p, AttemptID: id})
+	out := make([]app.Object, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, object(r))
+	}
+	return out, db.MapError(err)
+}
+func (Repository) LinkEvidence(ctx context.Context, tx db.Querier, p, id, oid uuid.UUID) error {
+	return db.MapError(q(tx).LinkEvidence(ctx, attachmentdb.LinkEvidenceParams{ProjectID: p, AttemptID: id, ObjectID: oid}))
+}

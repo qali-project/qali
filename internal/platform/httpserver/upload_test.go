@@ -36,3 +36,25 @@ func TestAttachmentUploadHasIsolatedBodyLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestEvidenceUploadHasIsolatedBodyLimit(t *testing.T) {
+	const base = "/api/v1/workspaces/00000000-0000-4000-8000-000000000001/projects/00000000-0000-4000-8000-000000000002/attempts/00000000-0000-4000-8000-000000000003/"
+	h := httpserver.LimitBodyWithUploads(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			httpserver.WriteBodyError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}), 16, 32)
+	for _, tc := range []struct {
+		path       string
+		size, want int
+	}{{"evidence", 20, 204}, {"evidence", 33, 413}, {"defect", 20, 413}, {"evidence/extra", 20, 413}} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, base+tc.path, strings.NewReader(strings.Repeat("a", tc.size)))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Fatalf("%s: got %d want %d", tc.path, w.Code, tc.want)
+		}
+	}
+}

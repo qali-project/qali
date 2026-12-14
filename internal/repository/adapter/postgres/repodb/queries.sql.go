@@ -38,6 +38,62 @@ func (q *Queries) AssignRunCase(ctx context.Context, arg AssignRunCaseParams) (i
 	return result.RowsAffected(), nil
 }
 
+const attemptDefect = `-- name: AttemptDefect :one
+SELECT id, workspace_id, project_id, attempt_id, title, state, version, created_by, created_at FROM qali.defects WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND attempt_id = $2
+`
+
+type AttemptDefectParams struct {
+	ProjectID uuid.UUID
+	AttemptID uuid.UUID
+}
+
+func (q *Queries) AttemptDefect(ctx context.Context, arg AttemptDefectParams) (QaliDefect, error) {
+	row := q.db.QueryRow(ctx, attemptDefect, arg.ProjectID, arg.AttemptID)
+	var i QaliDefect
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.AttemptID,
+		&i.Title,
+		&i.State,
+		&i.Version,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const attemptTarget = `-- name: AttemptTarget :one
+SELECT id, workspace_id, project_id, run_id, case_id, seq, status, duration_ms, comment, steps, created_by, created_at FROM qali.result_attempts WHERE workspace_id=qali.current_workspace()
+ AND project_id = $1 AND id = $2
+`
+
+type AttemptTargetParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) AttemptTarget(ctx context.Context, arg AttemptTargetParams) (QaliResultAttempt, error) {
+	row := q.db.QueryRow(ctx, attemptTarget, arg.ProjectID, arg.ID)
+	var i QaliResultAttempt
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.RunID,
+		&i.CaseID,
+		&i.Seq,
+		&i.Status,
+		&i.DurationMs,
+		&i.Comment,
+		&i.Steps,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const cases = `-- name: Cases :many
 SELECT c.id, c.workspace_id, c.project_id, c.suite_id, c.number, c.position, c.version, c.created_by, c.created_at, c.updated_at, c.deleted_at, r.content FROM qali.test_cases c
 JOIN qali.case_revisions r ON (r.workspace_id, r.project_id, r.case_id, r.version) = (c.workspace_id, c.project_id, c.id, c.version)
@@ -120,6 +176,78 @@ func (q *Queries) Cases(ctx context.Context, arg CasesParams) ([]CasesRow, error
 	return items, nil
 }
 
+const changeDefect = `-- name: ChangeDefect :one
+UPDATE qali.defects SET state = $1,version=version+1 WHERE workspace_id=qali.current_workspace()
+ AND project_id = $2 AND attempt_id = $3 AND version = $4 RETURNING id, workspace_id, project_id, attempt_id, title, state, version, created_by, created_at
+`
+
+type ChangeDefectParams struct {
+	State     string
+	ProjectID uuid.UUID
+	AttemptID uuid.UUID
+	Version   int32
+}
+
+func (q *Queries) ChangeDefect(ctx context.Context, arg ChangeDefectParams) (QaliDefect, error) {
+	row := q.db.QueryRow(ctx, changeDefect,
+		arg.State,
+		arg.ProjectID,
+		arg.AttemptID,
+		arg.Version,
+	)
+	var i QaliDefect
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.AttemptID,
+		&i.Title,
+		&i.State,
+		&i.Version,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createDefect = `-- name: CreateDefect :one
+INSERT INTO qali.defects(workspace_id,project_id,attempt_id,id,title,state,created_by,created_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4,'open',$5,$6) RETURNING id, workspace_id, project_id, attempt_id, title, state, version, created_by, created_at
+`
+
+type CreateDefectParams struct {
+	ProjectID uuid.UUID
+	AttemptID uuid.UUID
+	ID        uuid.UUID
+	Title     string
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+}
+
+func (q *Queries) CreateDefect(ctx context.Context, arg CreateDefectParams) (QaliDefect, error) {
+	row := q.db.QueryRow(ctx, createDefect,
+		arg.ProjectID,
+		arg.AttemptID,
+		arg.ID,
+		arg.Title,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	var i QaliDefect
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.AttemptID,
+		&i.Title,
+		&i.State,
+		&i.Version,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const currentSelection = `-- name: CurrentSelection :many
 SELECT id,number,version,deleted_at FROM qali.test_cases
 WHERE workspace_id=qali.current_workspace() AND project_id=$1
@@ -161,6 +289,18 @@ func (q *Queries) CurrentSelection(ctx context.Context, arg CurrentSelectionPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const expireReplayKeys = `-- name: ExpireReplayKeys :execrows
+DELETE FROM qali.result_replay_keys WHERE workspace_id=qali.current_workspace() AND expires_at<=$1
+`
+
+func (q *Queries) ExpireReplayKeys(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, expireReplayKeys, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getCase = `-- name: GetCase :one
@@ -207,6 +347,42 @@ func (q *Queries) GetCase(ctx context.Context, arg GetCaseParams) (GetCaseRow, e
 		&i.Content,
 	)
 	return i, err
+}
+
+const insertAttempt = `-- name: InsertAttempt :exec
+INSERT INTO qali.result_attempts(workspace_id,project_id,run_id,case_id,id,seq,status,duration_ms,comment,steps,created_by,created_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+`
+
+type InsertAttemptParams struct {
+	ProjectID  uuid.UUID
+	RunID      uuid.UUID
+	CaseID     uuid.UUID
+	ID         uuid.UUID
+	Seq        int32
+	Status     string
+	DurationMs int64
+	Comment    string
+	Steps      []byte
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+}
+
+func (q *Queries) InsertAttempt(ctx context.Context, arg InsertAttemptParams) error {
+	_, err := q.db.Exec(ctx, insertAttempt,
+		arg.ProjectID,
+		arg.RunID,
+		arg.CaseID,
+		arg.ID,
+		arg.Seq,
+		arg.Status,
+		arg.DurationMs,
+		arg.Comment,
+		arg.Steps,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const insertCase = `-- name: InsertCase :exec
@@ -424,6 +600,74 @@ func (q *Queries) NextNumber(ctx context.Context, projectID uuid.UUID) (int64, e
 	return last_number, err
 }
 
+const readAttempt = `-- name: ReadAttempt :one
+SELECT id, workspace_id, project_id, run_id, case_id, seq, status, duration_ms, comment, steps, created_by, created_at FROM qali.result_attempts WHERE workspace_id=qali.current_workspace()
+ AND project_id = $1 AND run_id = $2 AND case_id = $3 AND seq = $4
+`
+
+type ReadAttemptParams struct {
+	ProjectID uuid.UUID
+	RunID     uuid.UUID
+	CaseID    uuid.UUID
+	Seq       int32
+}
+
+func (q *Queries) ReadAttempt(ctx context.Context, arg ReadAttemptParams) (QaliResultAttempt, error) {
+	row := q.db.QueryRow(ctx, readAttempt,
+		arg.ProjectID,
+		arg.RunID,
+		arg.CaseID,
+		arg.Seq,
+	)
+	var i QaliResultAttempt
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.RunID,
+		&i.CaseID,
+		&i.Seq,
+		&i.Status,
+		&i.DurationMs,
+		&i.Comment,
+		&i.Steps,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const replayAttempt = `-- name: ReplayAttempt :one
+SELECT a.id, a.workspace_id, a.project_id, a.run_id, a.case_id, a.seq, a.status, a.duration_ms, a.comment, a.steps, a.created_by, a.created_at FROM qali.result_replay_keys k JOIN qali.result_attempts a
+ ON (a.workspace_id,a.project_id,a.id)=(k.workspace_id,k.project_id,k.attempt_id)
+WHERE k.workspace_id=qali.current_workspace() AND k.created_by = $1 AND k.key_hash = $2
+`
+
+type ReplayAttemptParams struct {
+	CreatedBy uuid.UUID
+	KeyHash   []byte
+}
+
+func (q *Queries) ReplayAttempt(ctx context.Context, arg ReplayAttemptParams) (QaliResultAttempt, error) {
+	row := q.db.QueryRow(ctx, replayAttempt, arg.CreatedBy, arg.KeyHash)
+	var i QaliResultAttempt
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.RunID,
+		&i.CaseID,
+		&i.Seq,
+		&i.Status,
+		&i.DurationMs,
+		&i.Comment,
+		&i.Steps,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const revision = `-- name: Revision :one
 SELECT id, workspace_id, project_id, case_id, version, content, title, status, tags, search_document, created_by, created_at, change FROM qali.case_revisions WHERE workspace_id = qali.current_workspace() AND project_id = $1 AND case_id = $2 AND id = $3
 `
@@ -507,11 +751,17 @@ func (q *Queries) Revisions(ctx context.Context, arg RevisionsParams) ([]QaliCas
 }
 
 const runSnapshot = `-- name: RunSnapshot :many
-SELECT t.id, t.workspace_id, t.project_id, t.name, t.mode, t.state, t.plan_id, t.environment_id, t.environment_name, t.version, t.created_by, t.created_at, t.deleted_at, c.case_id,c.version,c.display_id,c.assignee_id,r.content
+SELECT t.id, t.workspace_id, t.project_id, t.name, t.mode, t.state, t.plan_id, t.environment_id, t.environment_name, t.version, t.created_by, t.created_at, t.deleted_at, c.case_id,c.version,c.display_id,c.assignee_id,r.content,
+ COALESCE(a.seq,0)::integer AS seq, COALESCE(a.status,'untested')::text AS result_status, COALESCE(a.duration_ms,0)::bigint AS duration_ms
 FROM qali.test_runs t
 JOIN qali.run_cases c ON (c.workspace_id,c.project_id,c.run_id)=(t.workspace_id,t.project_id,t.id)
 JOIN qali.case_revisions r
  ON (r.workspace_id,r.project_id,r.case_id,r.version)=(c.workspace_id,c.project_id,c.case_id,c.version)
+LEFT JOIN LATERAL (
+ SELECT x.seq,x.status,x.duration_ms FROM qali.result_attempts x
+ WHERE (x.workspace_id,x.project_id,x.run_id,x.case_id)=(c.workspace_id,c.project_id,c.run_id,c.case_id)
+ ORDER BY x.seq DESC LIMIT 1
+) a ON true
 WHERE t.workspace_id=qali.current_workspace() AND t.project_id=$1
  AND t.id=$2 AND t.deleted_at IS NULL
 ORDER BY c.position
@@ -523,12 +773,15 @@ type RunSnapshotParams struct {
 }
 
 type RunSnapshotRow struct {
-	QaliTestRun QaliTestRun
-	CaseID      uuid.UUID
-	Version     int32
-	DisplayID   string
-	AssigneeID  *uuid.UUID
-	Content     []byte
+	QaliTestRun  QaliTestRun
+	CaseID       uuid.UUID
+	Version      int32
+	DisplayID    string
+	AssigneeID   *uuid.UUID
+	Content      []byte
+	Seq          int32
+	ResultStatus string
+	DurationMs   int64
 }
 
 // Read metadata and assignments at one statement snapshot, including during reassignment.
@@ -560,6 +813,9 @@ func (q *Queries) RunSnapshot(ctx context.Context, arg RunSnapshotParams) ([]Run
 			&i.DisplayID,
 			&i.AssigneeID,
 			&i.Content,
+			&i.Seq,
+			&i.ResultStatus,
+			&i.DurationMs,
 		); err != nil {
 			return nil, err
 		}
@@ -641,6 +897,30 @@ func (q *Queries) SaveCase(ctx context.Context, arg SaveCaseParams) error {
 		arg.At,
 		arg.ProjectID,
 		arg.ID,
+	)
+	return err
+}
+
+const saveReplayKey = `-- name: SaveReplayKey :exec
+INSERT INTO qali.result_replay_keys(workspace_id,project_id,attempt_id,created_by,key_hash,expires_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4,$5)
+`
+
+type SaveReplayKeyParams struct {
+	ProjectID uuid.UUID
+	AttemptID uuid.UUID
+	CreatedBy uuid.UUID
+	KeyHash   []byte
+	ExpiresAt time.Time
+}
+
+func (q *Queries) SaveReplayKey(ctx context.Context, arg SaveReplayKeyParams) error {
+	_, err := q.db.Exec(ctx, saveReplayKey,
+		arg.ProjectID,
+		arg.AttemptID,
+		arg.CreatedBy,
+		arg.KeyHash,
+		arg.ExpiresAt,
 	)
 	return err
 }

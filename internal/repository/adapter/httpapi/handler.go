@@ -74,6 +74,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code = http.StatusPreconditionFailed, "version_mismatch"
 	case errors.Is(err, domain.ErrInvalidInput), errors.Is(err, pagination.ErrInvalidCursor), errors.Is(err, pagination.ErrInvalidLimit):
 		status, code = http.StatusBadRequest, "invalid_input"
+	case errors.Is(err, app.ErrReplay):
+		status, code = http.StatusConflict, "idempotency_conflict"
 	case errors.Is(err, domain.ErrSuiteCycle), errors.Is(err, domain.ErrSuiteDepth), errors.Is(err, domain.ErrArchived), errors.Is(err, domain.ErrNotEmpty), errors.Is(err, app.ErrState), errors.Is(err, db.ErrConflict):
 		status, code = http.StatusConflict, "state_conflict"
 	}

@@ -80,6 +80,21 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	httpserver.WriteProblem(w, r, status, code)
 }
 func (h *Handler) UploadAttachment(w http.ResponseWriter, r *http.Request, ws, p, id uuid.UUID, params openapi.UploadAttachmentParams) {
+	h.upload(w, r, ws, p, id, app.Upload{Name: params.Filename, MediaType: params.MediaType, IfMatch: match(params.IfMatch)})
+}
+func (h *Handler) UploadEvidence(w http.ResponseWriter, r *http.Request, ws, p, id uuid.UUID, params openapi.UploadEvidenceParams) {
+	h.upload(w, r, ws, p, id, app.Upload{Name: params.Filename, MediaType: params.MediaType, Evidence: true})
+}
+func (h *Handler) ListEvidence(w http.ResponseWriter, r *http.Request, ws, p, id uuid.UUID) {
+	rows, err := h.svc.ListEvidence(r.Context(), caller(r), ws, p, id, meta(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, http.StatusOK, map[string]any{"items": rows})
+}
+func (h *Handler) upload(w http.ResponseWriter, r *http.Request, ws, p, id uuid.UUID, in app.Upload) {
 	kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || kind != "application/octet-stream" {
 		httpserver.WriteProblem(w, r, http.StatusUnsupportedMediaType, "attachment_type")
@@ -89,12 +104,18 @@ func (h *Handler) UploadAttachment(w http.ResponseWriter, r *http.Request, ws, p
 		httpserver.WriteProblem(w, r, http.StatusLengthRequired, "content_length_required")
 		return
 	}
-	out, err := h.svc.Upload(r.Context(), caller(r), ws, p, id, app.Upload{Name: params.Filename, MediaType: params.MediaType, Size: r.ContentLength, Body: r.Body, IfMatch: match(params.IfMatch)}, meta(r))
+	in.Size = r.ContentLength
+	in.Body = r.Body
+	out, err := h.svc.Upload(r.Context(), caller(r), ws, p, id, in, meta(r))
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	if in.Evidence {
+		httpserver.WriteJSON(w, http.StatusCreated, out.Attachment)
+		return
+	}
 	w.Header().Set("ETag", `"`+strconv.FormatInt(int64(out.CaseVersion), 10)+`"`)
 	httpserver.WriteJSON(w, http.StatusCreated, out)
 }
@@ -122,6 +143,17 @@ func (h *Handler) DownloadAttachment(w http.ResponseWriter, r *http.Request, ws,
 		h.fail(w, r, err)
 		return
 	}
+	h.stream(w, r, object, content)
+}
+func (h *Handler) DownloadEvidence(w http.ResponseWriter, r *http.Request, ws, p, id, oid uuid.UUID) {
+	object, content, err := h.svc.DownloadEvidence(r.Context(), caller(r), ws, p, id, oid, meta(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.stream(w, r, object, content)
+}
+func (h *Handler) stream(w http.ResponseWriter, r *http.Request, object app.Object, content app.Content) {
 	defer func() {
 		if err := content.Close(); err != nil {
 			h.logger.Warn("attachment reader close failed", "cause", err)

@@ -50,6 +50,7 @@ const ownerPassword = "correct horse battery staple"
 // authServer is the real router with the identity module over a real
 // database. Clients are cookie-jar HTTP clients, as a browser would be.
 type authServer struct {
+	repository  *repositoryapp.Service
 	attachments *attachmentapp.Service
 	blobDir     string
 
@@ -141,7 +142,7 @@ func newAuthServerWithAttachments(t *testing.T, attachmentOptions func(*attachme
 			t.Error(err)
 		}
 	})
-	cases := repositoryapp.New(repositoryapp.Config{Store: store, Repo: repositorypg.Repository{}, Projects: workspaces, Tokens: tokens, Clock: c, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
+	cases := repositoryapp.New(repositoryapp.Config{Jobs: jobs.NewQueue(c, uuid.NewV7), Store: store, Repo: repositorypg.Repository{}, Projects: workspaces, Tokens: tokens, Clock: c, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
 	attachmentCfg := attachmentapp.Config{Store: store, Repo: attachmentpg.Repository{}, Blobs: blobs, Cases: cases, Keys: keyring, Clock: c, NewID: uuid.NewV7, Jobs: jobs.NewQueue(c, uuid.NewV7), Logger: logger}
 	if attachmentOptions != nil {
 		attachmentOptions(&attachmentCfg)
@@ -164,7 +165,7 @@ func newAuthServerWithAttachments(t *testing.T, attachmentOptions func(*attachme
 			t.Logf("server logs:\n%s", logs.String())
 		}
 	})
-	return &authServer{attachments: attachments, blobDir: blobDir, t: t, db: d, store: store, svc: svc, clock: c, srv: srv, logs: logs, logsMu: mu, passwordPepper: passwordPepper}
+	return &authServer{repository: cases, attachments: attachments, blobDir: blobDir, t: t, db: d, store: store, svc: svc, clock: c, srv: srv, logs: logs, logsMu: mu, passwordPepper: passwordPepper}
 }
 
 // client is one browser.

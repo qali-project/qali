@@ -25,6 +25,7 @@ import (
 )
 
 type Cases interface {
+	EvidenceAccess(context.Context, db.Querier, workspace.Caller, uuid.UUID, uuid.UUID, bool, bool) error
 	AssetContext(context.Context, db.Querier, workspace.Caller, uuid.UUID, uuid.UUID, bool) (repository.AssetAccess, error)
 	AppendAssetRevision(context.Context, *db.WriteTx, workspace.Caller, uuid.UUID, uuid.UUID, *int32) (repository.Case, error)
 }
@@ -60,6 +61,7 @@ func New(cfg Config) *Service {
 
 type Upload struct {
 	Name, MediaType string
+	Evidence        bool
 	Size            int64
 	Body            io.Reader
 	IfMatch         *int32
@@ -107,6 +109,9 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 		return Created{}, err
 	}
 	err = s.cfg.Store.Read(ctx, sc, func(ctx context.Context, q db.Querier) error {
+		if in.Evidence {
+			return s.cfg.Cases.EvidenceAccess(ctx, q, c, p, id, true, false)
+		}
 		a, e := s.cfg.Cases.AssetContext(ctx, q, c, p, id, false)
 		if e != nil {
 			return e
@@ -142,19 +147,8 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 	objectKey := secret.New(raw)
 	object := Object{ID: oid, Name: in.Name, MediaType: media, Size: in.Size, CreatedBy: c.UserID, CreatedAt: s.cfg.Clock.Now(), State: "pending"}
 	err = s.cfg.Store.Write(ctx, sc, func(ctx context.Context, tx *db.WriteTx) error {
-		a, e := s.cfg.Cases.AssetContext(ctx, tx, c, p, id, true)
-		if e != nil {
+		if e := s.checkUpload(ctx, tx, c, p, id, in); e != nil {
 			return e
-		}
-		if e := a.CheckVersion(in.IfMatch); e != nil {
-			return e
-		}
-		links, e := s.cfg.Repo.List(ctx, tx, p, id, a.Case.Version)
-		if e != nil {
-			return e
-		}
-		if len(links) >= domain.MaxPerCase {
-			return domain.ErrQuota
 		}
 		if e := s.cfg.Repo.ReserveQuota(ctx, tx, in.Size, s.cfg.QuotaBytes); e != nil {
 			return e
@@ -201,11 +195,7 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 	object.Checksum = hex.EncodeToString(sum[:])
 	var out Created
 	err = s.cfg.Store.Write(ctx, sc, func(ctx context.Context, tx *db.WriteTx) error {
-		a, e := s.cfg.Cases.AssetContext(ctx, tx, c, p, id, true)
-		if e != nil {
-			return e
-		}
-		if e := a.CheckVersion(in.IfMatch); e != nil {
+		if e := s.checkUpload(ctx, tx, c, p, id, in); e != nil {
 			return e
 		}
 		stored, e := s.cfg.Repo.Object(ctx, tx, oid, true)
@@ -214,6 +204,17 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 		}
 		if stored.State != "pending" || !s.cfg.Clock.Now().Before(stored.CreatedAt.Add(domain.OrphanTTL)) {
 			return repository.ErrState
+		}
+		if in.Evidence {
+			if e := s.cfg.Repo.MarkReady(ctx, tx, oid, object.Checksum); e != nil {
+				return e
+			}
+			if e := s.cfg.Repo.LinkEvidence(ctx, tx, p, id, oid); e != nil {
+				return e
+			}
+			object.State = "ready"
+			out.Attachment = object
+			return tx.Audit(ctx, audit.Entry{Action: "result.attach", TargetType: "attachment", TargetID: oid.String(), Outcome: audit.Success, Metadata: map[string]any{"attempt_id": id.String(), "bytes": in.Size}})
 		}
 		current, e := s.cfg.Cases.AppendAssetRevision(ctx, tx, c, p, id, in.IfMatch)
 		if e != nil {
@@ -267,6 +268,12 @@ func (s *Service) List(ctx context.Context, c workspace.Caller, ws, p, id uuid.U
 	return out, err
 }
 func (s *Service) Download(ctx context.Context, c workspace.Caller, ws, p, id, oid uuid.UUID, version *int32, m identity.RequestMeta) (Object, Content, error) {
+	return s.download(ctx, c, ws, p, id, oid, version, m, false)
+}
+func (s *Service) DownloadEvidence(ctx context.Context, c workspace.Caller, ws, p, id, oid uuid.UUID, m identity.RequestMeta) (Object, Content, error) {
+	return s.download(ctx, c, ws, p, id, oid, nil, m, true)
+}
+func (s *Service) download(ctx context.Context, c workspace.Caller, ws, p, id, oid uuid.UUID, version *int32, m identity.RequestMeta, evidence bool) (Object, Content, error) {
 	sc, err := requestScope(ws, c, m)
 	if err != nil {
 		return Object{}, nil, err
@@ -274,17 +281,33 @@ func (s *Service) Download(ctx context.Context, c workspace.Caller, ws, p, id, o
 	var object Object
 	var key secret.Value
 	err = s.cfg.Store.Read(ctx, sc, func(ctx context.Context, q db.Querier) error {
-		a, e := s.cfg.Cases.AssetContext(ctx, q, c, p, id, false)
-		if e != nil {
-			return e
-		}
-		v, e := selectedVersion(a.Case.Version, version)
-		if e != nil {
-			return e
-		}
-		object, e = s.cfg.Repo.Linked(ctx, q, p, id, v, oid)
-		if e != nil {
-			return missing(e)
+		if evidence {
+			rows, e := s.evidence(ctx, q, c, p, id)
+			if e != nil {
+				return e
+			}
+			for _, o := range rows {
+				if o.ID == oid {
+					object = o
+					break
+				}
+			}
+			if object.ID == uuid.Nil {
+				return repository.ErrNotFound
+			}
+		} else {
+			a, e := s.cfg.Cases.AssetContext(ctx, q, c, p, id, false)
+			if e != nil {
+				return e
+			}
+			v, e := selectedVersion(a.Case.Version, version)
+			if e != nil {
+				return e
+			}
+			object, e = s.cfg.Repo.Linked(ctx, q, p, id, v, oid)
+			if e != nil {
+				return missing(e)
+			}
 		}
 		workspaceKey, e := s.cfg.Repo.WorkspaceKey(ctx, q)
 		if e != nil {
@@ -371,4 +394,51 @@ func (s *Service) cleanup(ctx context.Context, ws, id uuid.UUID, abort bool) err
 		}
 		return tx.Audit(ctx, audit.Entry{Action: "attachment.cleanup", TargetType: "attachment", TargetID: id.String(), Outcome: audit.Success, Metadata: map[string]any{"removed": removed}})
 	})
+}
+
+func (s *Service) checkUpload(ctx context.Context, tx *db.WriteTx, c workspace.Caller, p, id uuid.UUID, in Upload) error {
+	var links []Object
+	var err error
+	if in.Evidence {
+		if err := s.cfg.Cases.EvidenceAccess(ctx, tx, c, p, id, true, true); err != nil {
+			return err
+		}
+		links, err = s.cfg.Repo.Evidence(ctx, tx, p, id)
+	} else {
+		a, e := s.cfg.Cases.AssetContext(ctx, tx, c, p, id, true)
+		if e != nil {
+			return e
+		}
+		if e := a.CheckVersion(in.IfMatch); e != nil {
+			return e
+		}
+		links, err = s.cfg.Repo.List(ctx, tx, p, id, a.Case.Version)
+	}
+	if err != nil {
+		return err
+	}
+	if len(links) >= domain.MaxPerCase {
+		return domain.ErrQuota
+	}
+	return nil
+}
+
+func (s *Service) evidence(ctx context.Context, q db.Querier, c workspace.Caller, p, id uuid.UUID) ([]Object, error) {
+	if err := s.cfg.Cases.EvidenceAccess(ctx, q, c, p, id, false, false); err != nil {
+		return nil, err
+	}
+	return s.cfg.Repo.Evidence(ctx, q, p, id)
+}
+func (s *Service) ListEvidence(ctx context.Context, c workspace.Caller, ws, p, id uuid.UUID, m identity.RequestMeta) ([]Object, error) {
+	sc, err := requestScope(ws, c, m)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Object
+	err = s.cfg.Store.Read(ctx, sc, func(ctx context.Context, q db.Querier) error {
+		var e error
+		rows, e = s.evidence(ctx, q, c, p, id)
+		return e
+	})
+	return rows, err
 }

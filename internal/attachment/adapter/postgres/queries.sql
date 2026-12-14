@@ -34,7 +34,8 @@ WHERE workspace_id=qali.current_workspace() AND id=sqlc.arg(id);
 DELETE FROM qali.attachment_objects WHERE workspace_id=qali.current_workspace() AND id=sqlc.arg(id);
 
 -- name: Referenced :one
-SELECT EXISTS(SELECT 1 FROM qali.case_revision_attachments WHERE workspace_id=qali.current_workspace() AND object_id=sqlc.arg(id));
+SELECT EXISTS(SELECT 1 FROM qali.case_revision_attachments a WHERE a.workspace_id=qali.current_workspace() AND a.object_id=sqlc.arg(id)
+ UNION ALL SELECT 1 FROM qali.result_evidence b WHERE b.workspace_id=qali.current_workspace() AND b.object_id=sqlc.arg(id));
 
 -- name: List :many
 SELECT o.* FROM qali.case_revision_attachments l
@@ -60,3 +61,12 @@ VALUES(qali.current_workspace(),sqlc.arg(project_id),sqlc.arg(case_id),sqlc.arg(
 -- name: Unlink :exec
 DELETE FROM qali.case_revision_attachments WHERE workspace_id=qali.current_workspace()
 AND project_id=sqlc.arg(project_id) AND case_id=sqlc.arg(case_id) AND version=sqlc.arg(version) AND object_id=sqlc.arg(id);
+
+-- name: Evidence :many
+SELECT o.* FROM qali.result_evidence e JOIN qali.attachment_objects o ON (o.workspace_id,o.id)=(e.workspace_id,e.object_id)
+WHERE e.workspace_id=qali.current_workspace() AND e.project_id = @project_id AND e.attempt_id = @attempt_id AND o.state='ready'
+ORDER BY o.id LIMIT 201;
+
+-- name: LinkEvidence :exec
+INSERT INTO qali.result_evidence(workspace_id,project_id,attempt_id,object_id)
+VALUES(qali.current_workspace(),@project_id,@attempt_id,@object_id);

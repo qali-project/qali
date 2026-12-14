@@ -1,3 +1,4 @@
+import { Runner } from "./Runner";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { problemCode } from "../../api/client";
@@ -474,6 +475,8 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
           </p>
         ) : (
           <RunSnapshot
+            key={runId}
+            path={path}
             run={detail.data}
             members={members.items}
             busy={busy}
@@ -487,17 +490,20 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
 }
 
 function RunSnapshot({
+  path,
   run,
   members,
   busy,
   onChange,
 }: {
+  path: RepositoryPath;
   run: Run;
   members: Person[];
   busy: boolean;
   onChange: (action: string, assignment?: Models["RunAssignment"]) => void;
 }) {
   const { session } = useAuth();
+  const [expanded, setExpanded] = useState<string[]>([]);
   const labels: Record<string, string> = {
     active: run.state === "paused" ? "Resume run" : "Start run",
     paused: "Pause run",
@@ -521,6 +527,12 @@ function RunSnapshot({
             </button>
           ))}
       </div>
+      <p role="status">
+        {run.progress.executed} of {run.cases.length} executed ·{" "}
+        {(run.progress.basisPoints / 100).toFixed(1)}% · {run.progress.durationMs.toLocaleString()}{" "}
+        ms
+      </p>
+      <progress value={run.progress.executed} max={run.cases.length} aria-label="Run progress" />
       <ol>
         {run.cases.map((item) => {
           const person = members.find((m) => m.id === item.assigneeId);
@@ -528,7 +540,17 @@ function RunSnapshot({
             item.assigneeId === session?.user.id ? session?.user.displayName : person?.displayName;
           return (
             <li key={item.caseId}>
-              <details>
+              <p>
+                {item.current.status} · {item.current.sequence} attempts
+              </p>
+              <details
+                onToggle={(e) => {
+                  const open = e.currentTarget.open;
+                  setExpanded((ids) =>
+                    open ? [...ids, item.caseId] : ids.filter((id) => id !== item.caseId),
+                  );
+                }}
+              >
                 <summary>
                   {item.displayId} · v{item.version} · {item.content.title}
                 </summary>
@@ -543,6 +565,9 @@ function RunSnapshot({
                     </li>
                   ))}
                 </ol>
+                {expanded.includes(item.caseId) && (
+                  <Runner path={path} runId={run.id} item={item} state={run.state} />
+                )}
               </details>
               <p>{item.assigneeId ? "Assigned to " + (user ?? item.assigneeId) : "Unassigned"}</p>
               {run.actions.includes("assign") && (

@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// LimitBodyWithUploads raises the cap only for the exact binary-upload route.
+// LimitBodyWithUploads raises the cap only for the exact binary-upload routes.
 // JSON endpoints retain their smaller cap. Authentication still runs before reads.
 func LimitBodyWithUploads(next http.Handler, normal, upload int64) http.Handler {
 	if upload <= 0 {
@@ -17,7 +17,9 @@ func LimitBodyWithUploads(next http.Handler, normal, upload int64) http.Handler 
 	uploadHandler := LimitBody(next, upload)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
-		binary := r.Method == http.MethodPost && len(parts) == 9 && parts[0] == "api" && parts[1] == "v1" && parts[2] == "workspaces" && parts[4] == "projects" && parts[6] == "test-cases" && parts[8] == "attachments"
+		binary := r.Method == http.MethodPost && len(parts) == 9 && parts[0] == "api" && parts[1] == "v1" && parts[2] == "workspaces" && parts[4] == "projects" &&
+			((parts[6] == "test-cases" && parts[8] == "attachments") ||
+				(parts[6] == "attempts" && parts[8] == "evidence"))
 		if binary {
 			for _, i := range []int{3, 5, 7} {
 				if _, err := uuid.Parse(parts[i]); err != nil {

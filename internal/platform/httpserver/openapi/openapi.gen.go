@@ -14,6 +14,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AttemptStatus.
+const (
+	AttemptStatusBlocked AttemptStatus = "blocked"
+	AttemptStatusFailed  AttemptStatus = "failed"
+	AttemptStatusPassed  AttemptStatus = "passed"
+	AttemptStatusSkipped AttemptStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the AttemptStatus enum.
+func (e AttemptStatus) Valid() bool {
+	switch e {
+	case AttemptStatusBlocked:
+		return true
+	case AttemptStatusFailed:
+		return true
+	case AttemptStatusPassed:
+		return true
+	case AttemptStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CaseContentPriority.
 const (
 	High   CaseContentPriority = "high"
@@ -122,6 +146,69 @@ func (e CaseContentType) Valid() bool {
 	}
 }
 
+// Defines values for CurrentResultStatus.
+const (
+	CurrentResultStatusBlocked  CurrentResultStatus = "blocked"
+	CurrentResultStatusFailed   CurrentResultStatus = "failed"
+	CurrentResultStatusPassed   CurrentResultStatus = "passed"
+	CurrentResultStatusSkipped  CurrentResultStatus = "skipped"
+	CurrentResultStatusUntested CurrentResultStatus = "untested"
+)
+
+// Valid indicates whether the value is a known member of the CurrentResultStatus enum.
+func (e CurrentResultStatus) Valid() bool {
+	switch e {
+	case CurrentResultStatusBlocked:
+		return true
+	case CurrentResultStatusFailed:
+		return true
+	case CurrentResultStatusPassed:
+		return true
+	case CurrentResultStatusSkipped:
+		return true
+	case CurrentResultStatusUntested:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DefectState.
+const (
+	DefectStateOpen     DefectState = "open"
+	DefectStateResolved DefectState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the DefectState enum.
+func (e DefectState) Valid() bool {
+	switch e {
+	case DefectStateOpen:
+		return true
+	case DefectStateResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DefectChangeState.
+const (
+	DefectChangeStateOpen     DefectChangeState = "open"
+	DefectChangeStateResolved DefectChangeState = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the DefectChangeState enum.
+func (e DefectChangeState) Valid() bool {
+	switch e {
+	case DefectChangeStateOpen:
+		return true
+	case DefectChangeStateResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InvitableRole.
 const (
 	InvitableRoleQaLead         InvitableRole = "qa_lead"
@@ -155,6 +242,30 @@ const (
 func (e LivenessStatus) Valid() bool {
 	switch e {
 	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManualResultStatus.
+const (
+	ManualResultStatusBlocked ManualResultStatus = "blocked"
+	ManualResultStatusFailed  ManualResultStatus = "failed"
+	ManualResultStatusPassed  ManualResultStatus = "passed"
+	ManualResultStatusSkipped ManualResultStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the ManualResultStatus enum.
+func (e ManualResultStatus) Valid() bool {
+	switch e {
+	case ManualResultStatusBlocked:
+		return true
+	case ManualResultStatusFailed:
+		return true
+	case ManualResultStatusPassed:
+		return true
+	case ManualResultStatusSkipped:
 		return true
 	default:
 		return false
@@ -425,6 +536,33 @@ func (e SessionState) Valid() bool {
 	}
 }
 
+// Defines values for StepResultStatus.
+const (
+	StepResultStatusBlocked  StepResultStatus = "blocked"
+	StepResultStatusFailed   StepResultStatus = "failed"
+	StepResultStatusPassed   StepResultStatus = "passed"
+	StepResultStatusSkipped  StepResultStatus = "skipped"
+	StepResultStatusUntested StepResultStatus = "untested"
+)
+
+// Valid indicates whether the value is a known member of the StepResultStatus enum.
+func (e StepResultStatus) Valid() bool {
+	switch e {
+	case StepResultStatusBlocked:
+		return true
+	case StepResultStatusFailed:
+		return true
+	case StepResultStatusPassed:
+		return true
+	case StepResultStatusSkipped:
+		return true
+	case StepResultStatusUntested:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkspaceRole.
 const (
 	WorkspaceRoleOwner          WorkspaceRole = "owner"
@@ -500,6 +638,32 @@ type AttachmentList struct {
 // AttachmentRemoved defines model for AttachmentRemoved.
 type AttachmentRemoved struct {
 	CaseVersion int32 `json:"caseVersion"`
+}
+
+// Attempt defines model for Attempt.
+type Attempt struct {
+	CaseId     openapi_types.UUID `json:"caseId"`
+	Comment    string             `json:"comment"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	CreatedBy  openapi_types.UUID `json:"createdBy"`
+	DurationMs int64              `json:"durationMs"`
+	Id         openapi_types.UUID `json:"id"`
+	RunId      openapi_types.UUID `json:"runId"`
+	Sequence   int32              `json:"sequence"`
+	Status     AttemptStatus      `json:"status"`
+	Steps      []StepResult       `json:"steps"`
+}
+
+// AttemptStatus defines model for Attempt.Status.
+type AttemptStatus string
+
+// AttemptDetail defines model for AttemptDetail.
+type AttemptDetail struct {
+	Attempt   Attempt `json:"attempt"`
+	CanAttach bool    `json:"canAttach"`
+	CanChange bool    `json:"canChange"`
+	CanFile   bool    `json:"canFile"`
+	Defect    *Defect `json:"defect,omitempty"`
 }
 
 // AuthMethodOidc defines model for AuthMethodOidc.
@@ -596,6 +760,43 @@ type CaseStep struct {
 	ExpectedResult string `json:"expectedResult"`
 }
 
+// CurrentResult defines model for CurrentResult.
+type CurrentResult struct {
+	DurationMs int64               `json:"durationMs"`
+	Sequence   int32               `json:"sequence"`
+	Status     CurrentResultStatus `json:"status"`
+}
+
+// CurrentResultStatus defines model for CurrentResult.Status.
+type CurrentResultStatus string
+
+// Defect defines model for Defect.
+type Defect struct {
+	AttemptId openapi_types.UUID `json:"attemptId"`
+	CreatedAt time.Time          `json:"createdAt"`
+	CreatedBy openapi_types.UUID `json:"createdBy"`
+	Id        openapi_types.UUID `json:"id"`
+	State     DefectState        `json:"state"`
+	Title     string             `json:"title"`
+	Version   int32              `json:"version"`
+}
+
+// DefectState defines model for Defect.State.
+type DefectState string
+
+// DefectChange defines model for DefectChange.
+type DefectChange struct {
+	State DefectChangeState `json:"state"`
+}
+
+// DefectChangeState defines model for DefectChange.State.
+type DefectChangeState string
+
+// DefectInput defines model for DefectInput.
+type DefectInput struct {
+	Title string `json:"title"`
+}
+
 // EnrollmentResult defines model for EnrollmentResult.
 type EnrollmentResult struct {
 	RecoveryCodes []string `json:"recoveryCodes"`
@@ -611,6 +812,18 @@ type EnvironmentInput struct {
 type EnvironmentList struct {
 	Items      []RunTemplate `json:"items"`
 	NextCursor *string       `json:"nextCursor"`
+}
+
+// EvidenceList defines model for EvidenceList.
+type EvidenceList struct {
+	Items []Attachment `json:"items"`
+}
+
+// ExecutionProgress defines model for ExecutionProgress.
+type ExecutionProgress struct {
+	BasisPoints int32 `json:"basisPoints"`
+	DurationMs  int64 `json:"durationMs"`
+	Executed    int32 `json:"executed"`
 }
 
 // InvitableRole Any role except owner (ownership is never granted by invitation).
@@ -697,6 +910,17 @@ type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
+
+// ManualResult defines model for ManualResult.
+type ManualResult struct {
+	Comment    string             `json:"comment"`
+	DurationMs int64              `json:"durationMs"`
+	Status     ManualResultStatus `json:"status"`
+	Steps      []StepResult       `json:"steps"`
+}
+
+// ManualResultStatus defines model for ManualResult.Status.
+type ManualResultStatus string
 
 // Member defines model for Member.
 type Member struct {
@@ -949,8 +1173,10 @@ type RunAssignment struct {
 // RunCase defines model for RunCase.
 type RunCase struct {
 	AssigneeId *openapi_types.UUID `json:"assigneeId"`
+	CanSubmit  bool                `json:"canSubmit"`
 	CaseId     openapi_types.UUID  `json:"caseId"`
 	Content    CaseContent         `json:"content"`
+	Current    CurrentResult       `json:"current"`
 	DisplayId  string              `json:"displayId"`
 	Version    int32               `json:"version"`
 }
@@ -967,6 +1193,7 @@ type RunDetail struct {
 	Mode            RunDetailMode       `json:"mode"`
 	Name            string              `json:"name"`
 	PlanId          *openapi_types.UUID `json:"planId"`
+	Progress        ExecutionProgress   `json:"progress"`
 	State           RunDetailState      `json:"state"`
 	Version         int32               `json:"version"`
 }
@@ -1057,6 +1284,15 @@ type SessionUser struct {
 type SetupStatus struct {
 	BootstrapRequired bool `json:"bootstrapRequired"`
 }
+
+// StepResult defines model for StepResult.
+type StepResult struct {
+	Comment string           `json:"comment"`
+	Status  StepResultStatus `json:"status"`
+}
+
+// StepResultStatus defines model for StepResult.Status.
+type StepResultStatus string
 
 // Suite defines model for Suite.
 type Suite struct {
@@ -1226,6 +1462,18 @@ type ArchiveProjectParams struct {
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
 }
 
+// ChangeDefectParams defines parameters for ChangeDefect.
+type ChangeDefectParams struct {
+	// IfMatch The ETag ("<version>") of the representation being changed. Missing answers 428; stale answers 412 (ADR-0003).
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// UploadEvidenceParams defines parameters for UploadEvidence.
+type UploadEvidenceParams struct {
+	Filename  string `form:"filename" json:"filename"`
+	MediaType string `form:"mediaType" json:"mediaType"`
+}
+
 // ListEnvironmentsParams defines parameters for ListEnvironments.
 type ListEnvironmentsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1318,6 +1566,16 @@ type DeleteRunParams struct {
 type AssignRunCaseParams struct {
 	// IfMatch The ETag ("<version>") of the representation being changed. Missing answers 428; stale answers 412 (ADR-0003).
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// GetAttemptParams defines parameters for GetAttempt.
+type GetAttemptParams struct {
+	Sequence int32 `form:"sequence" json:"sequence"`
+}
+
+// SubmitAttemptParams defines parameters for SubmitAttempt.
+type SubmitAttemptParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
 // TransitionRunParams defines parameters for TransitionRun.
@@ -1506,6 +1764,12 @@ type CreateProjectJSONRequestBody = ProjectCreate
 // ReplaceProjectJSONRequestBody defines body for ReplaceProject for application/json ContentType.
 type ReplaceProjectJSONRequestBody = ProjectEdit
 
+// FileDefectJSONRequestBody defines body for FileDefect for application/json ContentType.
+type FileDefectJSONRequestBody = DefectInput
+
+// ChangeDefectJSONRequestBody defines body for ChangeDefect for application/json ContentType.
+type ChangeDefectJSONRequestBody = DefectChange
+
 // CreateEnvironmentJSONRequestBody defines body for CreateEnvironment for application/json ContentType.
 type CreateEnvironmentJSONRequestBody = EnvironmentInput
 
@@ -1529,6 +1793,9 @@ type CreateRunJSONRequestBody = RunInput
 
 // AssignRunCaseJSONRequestBody defines body for AssignRunCase for application/json ContentType.
 type AssignRunCaseJSONRequestBody = RunAssignment
+
+// SubmitAttemptJSONRequestBody defines body for SubmitAttempt for application/json ContentType.
+type SubmitAttemptJSONRequestBody = ManualResult
 
 // TransitionRunJSONRequestBody defines body for TransitionRun for application/json ContentType.
 type TransitionRunJSONRequestBody = RunTransition
@@ -1665,6 +1932,21 @@ type ServerInterface interface {
 	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/archive)
 	ArchiveProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ArchiveProjectParams)
 
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/defect)
+	FileDefect(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID)
+
+	// (PUT /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/defect)
+	ChangeDefect(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID, params ChangeDefectParams)
+
+	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence)
+	ListEvidence(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID)
+
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence)
+	UploadEvidence(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID, params UploadEvidenceParams)
+
+	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence/{objectId})
+	DownloadEvidence(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID, objectId openapi_types.UUID)
+
 	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/environments)
 	ListEnvironments(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ListEnvironmentsParams)
 
@@ -1727,6 +2009,12 @@ type ServerInterface interface {
 
 	// (PUT /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/assignment)
 	AssignRunCase(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, runId openapi_types.UUID, params AssignRunCaseParams)
+
+	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/cases/{caseId}/attempts)
+	GetAttempt(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, runId openapi_types.UUID, caseId openapi_types.UUID, params GetAttemptParams)
+
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/cases/{caseId}/attempts)
+	SubmitAttempt(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, runId openapi_types.UUID, caseId openapi_types.UUID, params SubmitAttemptParams)
 
 	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/transition)
 	TransitionRun(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, runId openapi_types.UUID, params TransitionRunParams)
@@ -2036,6 +2324,31 @@ func (_ Unimplemented) ArchiveProject(w http.ResponseWriter, r *http.Request, wo
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/defect)
+func (_ Unimplemented) FileDefect(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/defect)
+func (_ Unimplemented) ChangeDefect(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID, params ChangeDefectParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence)
+func (_ Unimplemented) ListEvidence(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence)
+func (_ Unimplemented) UploadEvidence(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID, params UploadEvidenceParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence/{objectId})
+func (_ Unimplemented) DownloadEvidence(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID, objectId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/environments)
 func (_ Unimplemented) ListEnvironments(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ListEnvironmentsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2142,6 +2455,16 @@ func (_ Unimplemented) GetRun(w http.ResponseWriter, r *http.Request, workspaceI
 
 // (PUT /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/assignment)
 func (_ Unimplemented) AssignRunCase(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, runId openapi_types.UUID, params AssignRunCaseParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/cases/{caseId}/attempts)
+func (_ Unimplemented) GetAttempt(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, runId openapi_types.UUID, caseId openapi_types.UUID, params GetAttemptParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/cases/{caseId}/attempts)
+func (_ Unimplemented) SubmitAttempt(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, runId openapi_types.UUID, caseId openapi_types.UUID, params SubmitAttemptParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3319,6 +3642,288 @@ func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ArchiveProject(w, r, workspaceId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FileDefect operation middleware
+func (siw *ServerInterfaceWrapper) FileDefect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FileDefect(w, r, workspaceId, projectId, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeDefect operation middleware
+func (siw *ServerInterfaceWrapper) ChangeDefect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeDefectParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeDefect(w, r, workspaceId, projectId, attemptId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEvidence operation middleware
+func (siw *ServerInterfaceWrapper) ListEvidence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEvidence(w, r, workspaceId, projectId, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadEvidence operation middleware
+func (siw *ServerInterfaceWrapper) UploadEvidence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UploadEvidenceParams
+
+	// ------------- Required query parameter "filename" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "filename", r.URL.Query(), &params.Filename, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "filename"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "filename", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "mediaType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "mediaType", r.URL.Query(), &params.MediaType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mediaType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mediaType", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadEvidence(w, r, workspaceId, projectId, attemptId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadEvidence operation middleware
+func (siw *ServerInterfaceWrapper) DownloadEvidence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "objectId" -------------
+	var objectId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "objectId", chi.URLParam(r, "objectId"), &objectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "objectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadEvidence(w, r, workspaceId, projectId, attemptId, objectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4514,6 +5119,156 @@ func (siw *ServerInterfaceWrapper) AssignRunCase(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AssignRunCase(w, r, workspaceId, projectId, runId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAttempt operation middleware
+func (siw *ServerInterfaceWrapper) GetAttempt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "runId" -------------
+	var runId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", chi.URLParam(r, "runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "caseId" -------------
+	var caseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "caseId", chi.URLParam(r, "caseId"), &caseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "caseId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAttemptParams
+
+	// ------------- Required query parameter "sequence" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "sequence", r.URL.Query(), &params.Sequence, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sequence"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sequence", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAttempt(w, r, workspaceId, projectId, runId, caseId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SubmitAttempt operation middleware
+func (siw *ServerInterfaceWrapper) SubmitAttempt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "runId" -------------
+	var runId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runId", chi.URLParam(r, "runId"), &runId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "caseId" -------------
+	var caseId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "caseId", chi.URLParam(r, "caseId"), &caseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "caseId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SubmitAttemptParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SubmitAttempt(w, r, workspaceId, projectId, runId, caseId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6498,6 +7253,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/run-assignees", wrapper.ListRunAssignees)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/cases/{caseId}/attempts", wrapper.GetAttempt)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/cases/{caseId}/attempts", wrapper.SubmitAttempt)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/defect", wrapper.FileDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/defect", wrapper.ChangeDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence", wrapper.ListEvidence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence", wrapper.UploadEvidence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence/{objectId}", wrapper.DownloadEvidence)
 	})
 
 	return r

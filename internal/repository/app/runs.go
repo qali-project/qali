@@ -60,7 +60,7 @@ func (s *Service) GetRun(ctx context.Context, r PlanningRequest, id uuid.UUID) (
 		var err error
 		out, err = s.cfg.Repo.Run(ctx, q, r.Project, id)
 		if err == nil {
-			out.Actions = a.actions(out)
+			a.decorateRun(&out)
 		}
 		return err
 	})
@@ -141,7 +141,7 @@ func (s *Service) CreateRun(ctx context.Context, r PlanningRequest, in RunInput)
 		if err != nil {
 			return err
 		}
-		out.Actions = a.actions(out)
+		a.decorateRun(&out)
 		return tx.Audit(ctx, audit.Entry{Action: "run.create", TargetType: "run", TargetID: run.ID.String(), Outcome: audit.Success, Metadata: map[string]any{"count": len(cases)}})
 	})
 	return out, err
@@ -230,7 +230,7 @@ func (s *Service) ChangeRun(ctx context.Context, r PlanningRequest, id uuid.UUID
 			if err != nil {
 				return err
 			}
-			out.Actions = a.actions(out)
+			a.decorateRun(&out)
 		}
 		return tx.Audit(ctx, audit.Entry{Action: "run." + in.Action, TargetType: "run", TargetID: id.String(), Outcome: audit.Success, Metadata: metadata})
 	})

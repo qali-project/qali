@@ -33,14 +33,17 @@ type Run struct {
 }
 
 type RunCase struct {
-	CaseID     uuid.UUID      `json:"caseId"`
-	DisplayID  string         `json:"displayId"`
-	Version    int32          `json:"version"`
-	AssigneeID *uuid.UUID     `json:"assigneeId"`
-	Content    domain.Content `json:"content"`
+	Current    domain.CurrentResult `json:"current"`
+	CanSubmit  bool                 `json:"canSubmit"`
+	CaseID     uuid.UUID            `json:"caseId"`
+	DisplayID  string               `json:"displayId"`
+	Version    int32                `json:"version"`
+	AssigneeID *uuid.UUID           `json:"assigneeId"`
+	Content    domain.Content       `json:"content"`
 }
 
 type RunDetail struct {
+	Progress domain.Progress `json:"progress"`
 	Run
 	Cases   []RunCase `json:"cases"`
 	Actions []string  `json:"actions"`
@@ -59,6 +62,7 @@ type RunChange struct {
 }
 
 type PlanningRepository interface {
+	ExecutionRepository
 	Templates(context.Context, db.Querier, uuid.UUID, string, uuid.UUID, int) ([]Template, error)
 	Template(context.Context, db.Querier, uuid.UUID, string, uuid.UUID) (Template, error)
 	InsertTemplate(context.Context, db.Querier, uuid.UUID, string, Template) (Template, error)

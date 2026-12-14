@@ -10,6 +10,7 @@ import (
 	"github.com/qali-project/qali/internal/platform/db"
 	"github.com/qali-project/qali/internal/repository/adapter/postgres/repodb"
 	"github.com/qali-project/qali/internal/repository/app"
+	"github.com/qali-project/qali/internal/repository/domain"
 )
 
 func templateRow(row repodb.QaliRunTemplate) app.Template {
@@ -72,7 +73,7 @@ func (Repository) Run(ctx context.Context, q db.Querier, p, id uuid.UUID) (app.R
 	}
 	out := app.RunDetail{Run: runRow(rows[0].QaliTestRun), Cases: make([]app.RunCase, 0, len(rows))}
 	for _, r := range rows {
-		item := app.RunCase{CaseID: r.CaseID, Version: r.Version, DisplayID: r.DisplayID, AssigneeID: r.AssigneeID}
+		item := app.RunCase{Current: domain.CurrentResult{Sequence: r.Seq, Status: r.ResultStatus, DurationMs: r.DurationMs}, CaseID: r.CaseID, Version: r.Version, DisplayID: r.DisplayID, AssigneeID: r.AssigneeID}
 		if err := json.Unmarshal(r.Content, &item.Content); err != nil {
 			return app.RunDetail{}, err
 		}

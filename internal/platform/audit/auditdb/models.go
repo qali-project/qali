@@ -83,6 +83,18 @@ type QaliCaseRevisionAttachment struct {
 	ObjectID    uuid.UUID
 }
 
+type QaliDefect struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AttemptID   uuid.UUID
+	Title       string
+	State       string
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+}
+
 type QaliEncryptionKey struct {
 	ID         string
 	Scope      string
@@ -233,6 +245,37 @@ type QaliRepositoryCounter struct {
 	WorkspaceID uuid.UUID
 	ProjectID   uuid.UUID
 	LastNumber  int64
+}
+
+type QaliResultAttempt struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	RunID       uuid.UUID
+	CaseID      uuid.UUID
+	Seq         int32
+	Status      string
+	DurationMs  int64
+	Comment     string
+	Steps       []byte
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+}
+
+type QaliResultEvidence struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AttemptID   uuid.UUID
+	ObjectID    uuid.UUID
+}
+
+type QaliResultReplayKey struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AttemptID   uuid.UUID
+	CreatedBy   uuid.UUID
+	KeyHash     []byte
+	ExpiresAt   time.Time
 }
 
 type QaliRunCase struct {

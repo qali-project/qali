@@ -16,12 +16,14 @@ import (
 	"github.com/qali-project/qali/internal/platform/clock"
 	"github.com/qali-project/qali/internal/platform/crypto"
 	"github.com/qali-project/qali/internal/platform/db"
+	"github.com/qali-project/qali/internal/platform/jobs"
 	"github.com/qali-project/qali/internal/platform/pagination"
 	"github.com/qali-project/qali/internal/repository/domain"
 	workspace "github.com/qali-project/qali/internal/workspace/app"
 )
 
 type Config struct {
+	Jobs     *jobs.Queue
 	Store    *db.Store
 	Repo     Repository
 	Projects Projects

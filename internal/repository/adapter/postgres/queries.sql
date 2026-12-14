@@ -119,11 +119,17 @@ ORDER BY id LIMIT sqlc.arg(row_limit);
 
 -- name: RunSnapshot :many
 -- Read metadata and assignments at one statement snapshot, including during reassignment.
-SELECT sqlc.embed(t), c.case_id,c.version,c.display_id,c.assignee_id,r.content
+SELECT sqlc.embed(t), c.case_id,c.version,c.display_id,c.assignee_id,r.content,
+ COALESCE(a.seq,0)::integer AS seq, COALESCE(a.status,'untested')::text AS result_status, COALESCE(a.duration_ms,0)::bigint AS duration_ms
 FROM qali.test_runs t
 JOIN qali.run_cases c ON (c.workspace_id,c.project_id,c.run_id)=(t.workspace_id,t.project_id,t.id)
 JOIN qali.case_revisions r
  ON (r.workspace_id,r.project_id,r.case_id,r.version)=(c.workspace_id,c.project_id,c.case_id,c.version)
+LEFT JOIN LATERAL (
+ SELECT x.seq,x.status,x.duration_ms FROM qali.result_attempts x
+ WHERE (x.workspace_id,x.project_id,x.run_id,x.case_id)=(c.workspace_id,c.project_id,c.run_id,c.case_id)
+ ORDER BY x.seq DESC LIMIT 1
+) a ON true
 WHERE t.workspace_id=qali.current_workspace() AND t.project_id=sqlc.arg(project_id)
  AND t.id=sqlc.arg(id) AND t.deleted_at IS NULL
 ORDER BY c.position;
@@ -137,3 +143,38 @@ WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
 UPDATE qali.run_cases SET assignee_id=sqlc.narg(assignee_id)
 WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
  AND run_id=sqlc.arg(run_id) AND case_id=sqlc.arg(case_id);
+
+-- name: InsertAttempt :exec
+INSERT INTO qali.result_attempts(workspace_id,project_id,run_id,case_id,id,seq,status,duration_ms,comment,steps,created_by,created_at)
+VALUES(qali.current_workspace(),@project_id,@run_id,@case_id,@id,@seq,@status,@duration_ms,@comment,@steps,@created_by,@created_at);
+
+-- name: SaveReplayKey :exec
+INSERT INTO qali.result_replay_keys(workspace_id,project_id,attempt_id,created_by,key_hash,expires_at)
+VALUES(qali.current_workspace(),@project_id,@attempt_id,@created_by,@key_hash,@expires_at);
+
+-- name: ExpireReplayKeys :execrows
+DELETE FROM qali.result_replay_keys WHERE workspace_id=qali.current_workspace() AND expires_at<=sqlc.arg(cutoff);
+
+-- name: ReadAttempt :one
+SELECT * FROM qali.result_attempts WHERE workspace_id=qali.current_workspace()
+ AND project_id = @project_id AND run_id = @run_id AND case_id = @case_id AND seq = @seq;
+
+-- name: ReplayAttempt :one
+SELECT a.* FROM qali.result_replay_keys k JOIN qali.result_attempts a
+ ON (a.workspace_id,a.project_id,a.id)=(k.workspace_id,k.project_id,k.attempt_id)
+WHERE k.workspace_id=qali.current_workspace() AND k.created_by = @created_by AND k.key_hash = @key_hash;
+
+-- name: AttemptTarget :one
+SELECT * FROM qali.result_attempts WHERE workspace_id=qali.current_workspace()
+ AND project_id = @project_id AND id = @id;
+
+-- name: AttemptDefect :one
+SELECT * FROM qali.defects WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND attempt_id = @attempt_id;
+
+-- name: CreateDefect :one
+INSERT INTO qali.defects(workspace_id,project_id,attempt_id,id,title,state,created_by,created_at)
+VALUES(qali.current_workspace(),@project_id,@attempt_id,@id,@title,'open',@created_by,@created_at) RETURNING *;
+
+-- name: ChangeDefect :one
+UPDATE qali.defects SET state = @state,version=version+1 WHERE workspace_id=qali.current_workspace()
+ AND project_id = @project_id AND attempt_id = @attempt_id AND version = @version RETURNING *;

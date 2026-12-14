@@ -5,6 +5,7 @@ import { Authenticator } from "./totp";
 
 test("project, nested suite, case editing, immutable history, search and restore", async ({
   page,
+  browser,
 }, info) => {
   test.setTimeout(180_000);
   await page.goto("/");
@@ -113,4 +114,105 @@ test("project, nested suite, case editing, immutable history, search and restore
   await page.getByLabel("Deleted projects").uncheck();
   await page.getByRole("link", { name: "Open repository WEB" }).click();
   await expect(page.getByRole("heading", { name: "Web application" })).toBeVisible();
+
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Projects" })
+    .click();
+  await page.getByLabel("Code", { exact: true }).fill("MAN");
+  await page.getByLabel("Name", { exact: true }).fill("Manual execution");
+  await page.getByLabel("Visibility").selectOption("public");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("link", { name: "Open repository MAN" })).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Members" })
+    .click();
+  await page.getByLabel("Email").fill("runner@example.org");
+  await expect(page.getByLabel("Role", { exact: true })).toHaveValue("tester");
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  const context = await browser.newContext();
+  const runner = await context.newPage();
+  await runner.goto(await page.getByLabel("Invitation link").inputValue());
+  await runner.getByLabel("Your name").fill("Manual Tester");
+  await runner.getByLabel("Password").fill("tester passphrase 2026");
+  await runner.getByLabel("Password").press("Enter");
+  await runner
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Projects" })
+    .press("Enter");
+  await runner.getByRole("link", { name: "Open repository MAN" }).press("Enter");
+  for (const title of ["Checkout", "Payment", "Receipt"]) {
+    await runner.getByRole("button", { name: "New case" }).press("Enter");
+    await runner.getByLabel("Case title").fill(title);
+    await runner.getByLabel("Action 1").fill("Open " + title);
+    await runner.getByLabel("Expected result 1").fill("Page opens");
+    await runner.getByRole("button", { name: "Save case" }).press("Enter");
+    await expect(runner.getByText("Version 1", { exact: true })).toBeVisible();
+    await runner.getByRole("button", { name: "Close case" }).press("Enter");
+  }
+  await runner.getByRole("button", { name: "Plans and runs" }).press("Enter");
+  const panel = runner.getByRole("region", { name: "Test runs" });
+  for (const n of [1, 2, 3]) await panel.getByLabel("Select MAN-" + n).press("Space");
+  const activate = async (name: string) => {
+    const action = panel.getByRole("button", { name, exact: true });
+    await expect(action).toBeEnabled();
+    await action.press("Enter");
+  };
+  await activate("Start express run");
+  await expect(panel.getByText(/0 of 3 executed/)).toBeVisible();
+  for (const [index, status] of ["passed", "failed", "blocked"].entries()) {
+    const id = "MAN-" + (index + 1);
+    await panel.getByText(new RegExp("^" + id + " · v1")).press("Enter");
+    const area = panel.getByRole("group", { name: "Execute " + id, exact: true });
+    await area.getByLabel("Step 1 result").press(status.charAt(0));
+    await runner.keyboard.press("Tab");
+    await expect(area.getByLabel("Step 1 comment")).toBeFocused();
+    await runner.keyboard.type("Observed " + status);
+    await expect(area.getByLabel("Overall result")).toHaveValue(status);
+    await area.getByLabel("Duration (ms)").fill("200");
+    await area.getByRole("button", { name: "Save result" }).press("Enter");
+    await expect(panel.getByText(new RegExp(index + 1 + " of 3 executed"))).toBeVisible();
+    if (status === "failed") {
+      const history = panel.getByRole("group", { name: "History " + id, exact: true });
+      await history.getByLabel("Evidence file").setInputFiles({
+        name: "failure.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("payment unavailable"),
+      });
+      await history.getByRole("button", { name: "Attach evidence" }).press("Enter");
+      await expect(history.getByRole("button", { name: "Download failure.txt" })).toBeVisible();
+      await history.getByLabel("Defect title").fill("Cannot pay");
+      await history.getByRole("button", { name: "File defect" }).press("Enter");
+      await expect(history.getByText("Cannot pay · open")).toBeVisible();
+      await activate("Pause run");
+      await activate("Resume run");
+      await expect(panel.getByRole("button", { name: "Pause run" })).toBeEnabled();
+      await expect(history.getByText("Cannot pay · open")).toBeVisible();
+    }
+  }
+  expect(
+    (
+      await new AxeBuilder({ page: runner })
+        .include(".run-panel")
+        .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  const retry = panel.getByRole("group", { name: "Execute MAN-2", exact: true });
+  await retry.getByLabel("Step 1 result").press("p");
+  await retry.getByLabel("Duration (ms)").fill("50");
+  await retry.getByRole("button", { name: "Save result" }).press("Enter");
+  await expect(panel.getByText(/3 of 3 executed · 100.0% · 450 ms/)).toBeVisible();
+  const previous = panel.getByRole("group", { name: "History MAN-2", exact: true });
+  await expect(previous.getByText(/Attempt 2 · passed/)).toBeVisible();
+  await previous.getByRole("button", { name: "Previous attempt" }).press("Enter");
+  await expect(previous.getByText(/Attempt 1 · failed/)).toBeVisible();
+  await previous.getByRole("button", { name: "Resolve defect" }).press("Enter");
+  await expect(previous.getByText("Cannot pay · resolved")).toBeVisible();
+  await expect(previous.getByRole("button", { name: "Download failure.txt" })).toBeVisible();
+  await activate("Complete run");
+  await expect(panel.getByText("completed · express", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Save result" })).toHaveCount(0);
+  await context.close();
 });

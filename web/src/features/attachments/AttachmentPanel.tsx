@@ -36,7 +36,7 @@ function message(problem: unknown) {
       return "The attachment operation failed. Try again.";
   }
 }
-function declaredType(file: File) {
+export function declaredType(file: File) {
   if (file.type) return file.type;
   const ext = file.name.split(".").at(-1)?.toLowerCase();
   switch (ext) {

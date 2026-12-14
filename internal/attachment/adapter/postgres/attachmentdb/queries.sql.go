@@ -45,6 +45,50 @@ func (q *Queries) DeleteObject(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const evidence = `-- name: Evidence :many
+SELECT o.id, o.workspace_id, o.name, o.media_type, o.size_bytes, o.checksum, o.state, o.dek_id, o.key_nonce, o.key_ciphertext, o.created_by, o.created_at FROM qali.result_evidence e JOIN qali.attachment_objects o ON (o.workspace_id,o.id)=(e.workspace_id,e.object_id)
+WHERE e.workspace_id=qali.current_workspace() AND e.project_id = $1 AND e.attempt_id = $2 AND o.state='ready'
+ORDER BY o.id LIMIT 201
+`
+
+type EvidenceParams struct {
+	ProjectID uuid.UUID
+	AttemptID uuid.UUID
+}
+
+func (q *Queries) Evidence(ctx context.Context, arg EvidenceParams) ([]QaliAttachmentObject, error) {
+	rows, err := q.db.Query(ctx, evidence, arg.ProjectID, arg.AttemptID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QaliAttachmentObject
+	for rows.Next() {
+		var i QaliAttachmentObject
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.MediaType,
+			&i.SizeBytes,
+			&i.Checksum,
+			&i.State,
+			&i.DekID,
+			&i.KeyNonce,
+			&i.KeyCiphertext,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertObject = `-- name: InsertObject :exec
 INSERT INTO qali.attachment_objects(id,workspace_id,name,media_type,size_bytes,dek_id,key_nonce,key_ciphertext,created_by,created_at)
 VALUES($1,qali.current_workspace(),$2,$3,$4,$5,$6,$7,$8,$9)
@@ -120,6 +164,22 @@ func (q *Queries) Link(ctx context.Context, arg LinkParams) error {
 		arg.Version,
 		arg.ID,
 	)
+	return err
+}
+
+const linkEvidence = `-- name: LinkEvidence :exec
+INSERT INTO qali.result_evidence(workspace_id,project_id,attempt_id,object_id)
+VALUES(qali.current_workspace(),$1,$2,$3)
+`
+
+type LinkEvidenceParams struct {
+	ProjectID uuid.UUID
+	AttemptID uuid.UUID
+	ObjectID  uuid.UUID
+}
+
+func (q *Queries) LinkEvidence(ctx context.Context, arg LinkEvidenceParams) error {
+	_, err := q.db.Exec(ctx, linkEvidence, arg.ProjectID, arg.AttemptID, arg.ObjectID)
 	return err
 }
 
@@ -271,7 +331,8 @@ func (q *Queries) Object(ctx context.Context, id uuid.UUID) (QaliAttachmentObjec
 }
 
 const referenced = `-- name: Referenced :one
-SELECT EXISTS(SELECT 1 FROM qali.case_revision_attachments WHERE workspace_id=qali.current_workspace() AND object_id=$1)
+SELECT EXISTS(SELECT 1 FROM qali.case_revision_attachments a WHERE a.workspace_id=qali.current_workspace() AND a.object_id=$1
+ UNION ALL SELECT 1 FROM qali.result_evidence b WHERE b.workspace_id=qali.current_workspace() AND b.object_id=$1)
 `
 
 func (q *Queries) Referenced(ctx context.Context, id uuid.UUID) (bool, error) {

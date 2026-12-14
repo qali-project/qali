@@ -196,3 +196,22 @@ ul.plain li {
 .run-panel details p {
   white-space: pre-wrap;
 }
+
+.run-panel textarea {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 5rem;
+  font: inherit;
+}
+.run-panel :is(progress, textarea) {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+.execution-step {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.run-panel :is(fieldset, .execution-step) > * {
+  min-width: 0;
+}
