@@ -56,6 +56,47 @@ func (q *Queries) ActiveRoles(ctx context.Context, userID uuid.UUID) ([]string, 
 	return items, nil
 }
 
+const assignmentCandidates = `-- name: AssignmentCandidates :many
+SELECT m.user_id,m.role,COALESCE(pm.level,'')::text AS level
+FROM qali.workspace_members m
+LEFT JOIN qali.project_members pm ON pm.workspace_id=m.workspace_id
+ AND pm.project_id=$1 AND pm.user_id=m.user_id
+WHERE m.workspace_id=qali.current_workspace() AND m.status='active' AND m.user_id>$2
+ORDER BY m.user_id LIMIT $3
+`
+
+type AssignmentCandidatesParams struct {
+	ProjectID uuid.UUID
+	After     uuid.UUID
+	RowLimit  int32
+}
+
+type AssignmentCandidatesRow struct {
+	UserID uuid.UUID
+	Role   string
+	Level  string
+}
+
+func (q *Queries) AssignmentCandidates(ctx context.Context, arg AssignmentCandidatesParams) ([]AssignmentCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, assignmentCandidates, arg.ProjectID, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AssignmentCandidatesRow
+	for rows.Next() {
+		var i AssignmentCandidatesRow
+		if err := rows.Scan(&i.UserID, &i.Role, &i.Level); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteProjectMember = `-- name: DeleteProjectMember :execrows
 DELETE FROM qali.project_members
 WHERE project_id = $1 AND user_id = $2 AND version = $3

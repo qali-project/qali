@@ -163,3 +163,11 @@ VALUES (qali.current_workspace(), sqlc.arg(name), sqlc.arg(at), sqlc.arg(at));
 -- name: ActiveRoles :many
 -- RLS limits this query to the caller's own memberships.
 SELECT role FROM qali.workspace_members WHERE user_id = sqlc.arg(user_id) AND status = 'active';
+
+-- name: AssignmentCandidates :many
+SELECT m.user_id,m.role,COALESCE(pm.level,'')::text AS level
+FROM qali.workspace_members m
+LEFT JOIN qali.project_members pm ON pm.workspace_id=m.workspace_id
+ AND pm.project_id=sqlc.arg(project_id) AND pm.user_id=m.user_id
+WHERE m.workspace_id=qali.current_workspace() AND m.status='active' AND m.user_id>sqlc.arg(after)
+ORDER BY m.user_id LIMIT sqlc.arg(row_limit);

@@ -1764,6 +1764,553 @@ paths:
             },
         },
     }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/plans:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listPlans",
+          "tags": ["projects"],
+          "parameters":
+            [
+              { "$ref": "#/components/parameters/Limit" },
+              { "$ref": "#/components/parameters/Cursor" },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/PlanList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "createPlan",
+          "tags": ["projects"],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/PlanInput" } },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunTemplate" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/plans/{planId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "planId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "getPlan",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunTemplate" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "delete":
+        {
+          "operationId": "deletePlan",
+          "tags": ["projects"],
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "put":
+        {
+          "operationId": "replacePlan",
+          "tags": ["projects"],
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/PlanInput" } },
+                },
+            },
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunTemplate" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/environments:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listEnvironments",
+          "tags": ["projects"],
+          "parameters":
+            [
+              { "$ref": "#/components/parameters/Limit" },
+              { "$ref": "#/components/parameters/Cursor" },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/EnvironmentList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "createEnvironment",
+          "tags": ["projects"],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        { "$ref": "#/components/schemas/EnvironmentInput" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunTemplate" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/environments/{environmentId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "environmentId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "getEnvironment",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunTemplate" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "delete":
+        {
+          "operationId": "deleteEnvironment",
+          "tags": ["projects"],
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "put":
+        {
+          "operationId": "replaceEnvironment",
+          "tags": ["projects"],
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        { "$ref": "#/components/schemas/EnvironmentInput" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunTemplate" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listRuns",
+          "tags": ["projects"],
+          "parameters":
+            [
+              { "$ref": "#/components/parameters/Limit" },
+              { "$ref": "#/components/parameters/Cursor" },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/RunList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "createRun",
+          "tags": ["projects"],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/RunInput" } },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunDetail" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "description": "Select 1–100 distinct cases in order. Express starts immediately with explicit cases. Configured uses either caseIds or planId and may specify an environment. Assignment requires runs.assign.",
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "getRun",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunDetail" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "delete":
+        {
+          "operationId": "deleteRun",
+          "tags": ["projects"],
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/transition:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "transitionRun",
+          "tags": ["projects"],
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        { "$ref": "#/components/schemas/RunTransition" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunDetail" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/runs/{runId}/assignment:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "put":
+        {
+          "operationId": "assignRunCase",
+          "tags": ["projects"],
+          "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        { "$ref": "#/components/schemas/RunAssignment" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunDetail" },
+                        },
+                    },
+                  "headers":
+                    { "ETag": { "$ref": "#/components/headers/ETag" } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/run-assignees:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listRunAssignees",
+          "tags": ["projects"],
+          "parameters":
+            [
+              { "$ref": "#/components/parameters/Limit" },
+              { "$ref": "#/components/parameters/Cursor" },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/RunAssigneeList" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
 components:
   securitySchemes:
     sessionCookie:
@@ -1832,6 +2379,263 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    PlanInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "caseIds"],
+        "properties":
+          {
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "caseIds":
+              {
+                "type": "array",
+                "items": { "type": "string", "format": "uuid" },
+                "uniqueItems": true,
+                "maxItems": 100,
+                "minItems": 1,
+              },
+          },
+      }
+    EnvironmentInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties":
+          { "name": { "type": "string", "minLength": 1, "maxLength": 200 } },
+      }
+    RunTemplate:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          ["id", "name", "createdBy", "createdAt", "version", "caseIds"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "version": { "type": "integer", "format": "int32", "minimum": 1 },
+            "caseIds":
+              {
+                "type": "array",
+                "items": { "type": "string", "format": "uuid" },
+                "uniqueItems": true,
+                "maxItems": 100,
+              },
+          },
+      }
+    RunInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "mode"],
+        "properties":
+          {
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "mode": { "type": "string", "enum": ["express", "configured"] },
+            "planId": { "type": "string", "format": "uuid" },
+            "environmentId": { "type": "string", "format": "uuid" },
+            "caseIds":
+              {
+                "type": "array",
+                "items": { "type": "string", "format": "uuid" },
+                "uniqueItems": true,
+                "maxItems": 100,
+              },
+            "assigneeId": { "type": "string", "format": "uuid" },
+          },
+      }
+    RunTransition:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["state"],
+        "properties":
+          {
+            "state":
+              {
+                "type": "string",
+                "enum": ["planned", "active", "paused", "completed", "aborted"],
+              },
+          },
+      }
+    RunAssignment:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["caseId", "assigneeId"],
+        "properties":
+          {
+            "caseId": { "type": "string", "format": "uuid" },
+            "assigneeId": { "type": ["string", "null"], "format": "uuid" },
+          },
+      }
+    RunSummary:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "name",
+            "createdBy",
+            "createdAt",
+            "version",
+            "mode",
+            "state",
+            "planId",
+            "environmentId",
+            "environmentName",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "version": { "type": "integer", "format": "int32", "minimum": 1 },
+            "mode": { "type": "string", "enum": ["express", "configured"] },
+            "state":
+              {
+                "type": "string",
+                "enum": ["planned", "active", "paused", "completed", "aborted"],
+              },
+            "planId": { "type": ["string", "null"], "format": "uuid" },
+            "environmentId": { "type": ["string", "null"], "format": "uuid" },
+            "environmentName": { "type": "string" },
+          },
+      }
+    RunCase:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["caseId", "displayId", "version", "assigneeId", "content"],
+        "properties":
+          {
+            "caseId": { "type": "string", "format": "uuid" },
+            "displayId": { "type": "string" },
+            "version": { "type": "integer", "format": "int32", "minimum": 1 },
+            "assigneeId": { "type": ["string", "null"], "format": "uuid" },
+            "content": { "$ref": "#/components/schemas/CaseContent" },
+          },
+      }
+    RunDetail:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "name",
+            "createdBy",
+            "createdAt",
+            "version",
+            "mode",
+            "state",
+            "planId",
+            "environmentId",
+            "environmentName",
+            "cases",
+            "actions",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "createdBy": { "type": "string", "format": "uuid" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "version": { "type": "integer", "format": "int32", "minimum": 1 },
+            "mode": { "type": "string", "enum": ["express", "configured"] },
+            "state":
+              {
+                "type": "string",
+                "enum": ["planned", "active", "paused", "completed", "aborted"],
+              },
+            "planId": { "type": ["string", "null"], "format": "uuid" },
+            "environmentId": { "type": ["string", "null"], "format": "uuid" },
+            "environmentName": { "type": "string" },
+            "cases":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/RunCase" },
+              },
+            "actions": { "type": "array", "items": { "type": "string" } },
+          },
+      }
+    RunAssignee:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "displayName"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "displayName": { "type": "string" },
+          },
+      }
+    PlanList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/RunTemplate" },
+              },
+            "nextCursor": { "type": ["string", "null"] },
+          },
+      }
+    EnvironmentList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/RunTemplate" },
+              },
+            "nextCursor": { "type": ["string", "null"] },
+          },
+      }
+    RunList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/RunSummary" },
+              },
+            "nextCursor": { "type": ["string", "null"] },
+          },
+      }
+    RunAssigneeList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/RunAssignee" },
+              },
+            "nextCursor": { "type": ["string", "null"] },
+          },
+      }
     Attachment:
       {
         "type": "object",

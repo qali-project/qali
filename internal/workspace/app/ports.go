@@ -64,6 +64,7 @@ type ProjectMember struct {
 // transaction; row-level security confines it to the scope's workspace.
 // Missing rows return db.ErrNotFound; unique violations db.ErrConflict.
 type Repository interface {
+	AssignmentCandidates(context.Context, db.Querier, uuid.UUID, uuid.UUID, int) ([]AssignmentCandidate, error)
 	InsertWorkspace(context.Context, db.Querier, string, time.Time) error
 	ActiveRoles(context.Context, db.Querier, uuid.UUID) ([]string, error)
 	UserWorkspaces(ctx context.Context, q db.Querier, user, after uuid.UUID, limit int) ([]WorkspaceRow, error)

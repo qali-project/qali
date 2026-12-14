@@ -282,3 +282,12 @@ func (Repository) ActiveRoles(ctx context.Context, tx db.Querier, user uuid.UUID
 	roles, err := q(tx).ActiveRoles(ctx, user)
 	return roles, mapErr(err)
 }
+
+func (Repository) AssignmentCandidates(ctx context.Context, tx db.Querier, project, after uuid.UUID, limit int) ([]app.AssignmentCandidate, error) {
+	rows, err := q(tx).AssignmentCandidates(ctx, wsdb.AssignmentCandidatesParams{ProjectID: project, After: after, RowLimit: int32(limit)}) //nolint:gosec // page limit plus one is at most 201.
+	out := make([]app.AssignmentCandidate, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, app.AssignmentCandidate{UserID: r.UserID, Role: authz.Role(r.Role), Level: authz.AccessLevel(r.Level)})
+	}
+	return out, mapErr(err)
+}

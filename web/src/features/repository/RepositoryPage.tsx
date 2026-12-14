@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link, useParams } from "react-router";
 import { usePageTitle } from "../../app/title";
 import { FormError } from "../../components/TextField";
@@ -11,6 +11,8 @@ import { CaseEditor } from "./CaseEditor";
 import { ProjectSettings } from "./ProjectSettings";
 
 import { repositoryMessage, type Suite, type TestCase, type RepositoryPath } from "./repository";
+
+const RunPanel = lazy(() => import("./RunPanel"));
 
 export function RepositoryPage() {
   usePageTitle("Repository");
@@ -47,6 +49,7 @@ export function RepositoryPage() {
 function Repository({ path, project }: { path: RepositoryPath; project: Project }) {
   const { client } = useAuth();
   const queries = useQueryClient();
+  const [showRuns, setShowRuns] = useState(false);
   const [suiteId, setSuiteId] = useState<string>();
   const [selected, setSelected] = useState<TestCase | "new">();
   const [deleted, setDeleted] = useState(false);
@@ -97,6 +100,7 @@ function Repository({ path, project }: { path: RepositoryPath; project: Project 
     await Promise.all([
       queries.invalidateQueries({ queryKey: ["suites", path] }),
       queries.invalidateQueries({ queryKey: ["cases", path] }),
+      queries.invalidateQueries({ queryKey: ["planning", path, "cases"] }),
     ]);
   };
   const mutateSuite = async (suite: Suite, action: "delete" | "restore") => {
@@ -139,6 +143,22 @@ function Repository({ path, project }: { path: RepositoryPath; project: Project 
       </p>
       {project.description && <p style={{ whiteSpace: "pre-wrap" }}>{project.description}</p>}
       <ProjectSettings project={project} path={path} />
+      {can(project, "runs.read") && (
+        <>
+          <button
+            className="secondary"
+            aria-expanded={showRuns}
+            onClick={() => setShowRuns(!showRuns)}
+          >
+            Plans and runs
+          </button>
+          {showRuns && (
+            <Suspense fallback={<p role="status">Loading plans and runs…</p>}>
+              <RunPanel path={path} project={project} />
+            </Suspense>
+          )}
+        </>
+      )}
       <h3>Suites</h3>
       <label>
         <input

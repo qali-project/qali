@@ -42,6 +42,23 @@ test("project, nested suite, case editing, immutable history, search and restore
   await page.getByLabel("Tags").fill("login, smoke");
   await page.getByRole("button", { name: "Save case" }).click();
   await expect(page.getByText("WEB-1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Plans and runs" }).click();
+  const runs = page.getByRole("region", { name: "Test runs" });
+  await runs.getByLabel("Select WEB-1 Login succeeds").check();
+  await runs.getByLabel("Plan name").fill("Login checks");
+  await runs.getByRole("button", { name: "Save plan" }).click();
+  await expect(runs.getByLabel("Saved plan")).toHaveValue(/.+/);
+  await runs.getByLabel("Environment name").fill("Staging");
+  await runs.getByRole("button", { name: "Save environment" }).click();
+  await expect(runs.getByLabel("Environment", { exact: true })).toHaveValue(/.+/);
+  await runs.getByLabel("Assign all cases").selectOption({ label: "Repository Owner" });
+  await runs.getByLabel("Run name").fill("Release checks");
+  await runs.getByRole("button", { name: "Create configured run" }).click();
+  await expect(runs.getByText("WEB-1 · v1 · Login succeeds")).toBeVisible();
+  await expect(runs.getByText("Assigned to Repository Owner")).toBeVisible();
+  await runs.getByRole("button", { name: "Start run" }).click();
+  await expect(runs.getByRole("button", { name: "Pause run" })).toBeVisible();
+  await page.getByRole("button", { name: "Plans and runs" }).click();
   await page.getByLabel("Case title").fill("Secure login succeeds");
   await page.getByRole("button", { name: "Add step" }).click();
   await page.getByLabel("Action 2").fill("Submit credentials");
@@ -59,6 +76,18 @@ test("project, nested suite, case editing, immutable history, search and restore
     page.getByRole("button", { name: "Open case WEB-1 Secure login succeeds" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Delete case" }).click();
+  await page.getByRole("button", { name: "Plans and runs" }).click();
+  await runs.getByRole("button", { name: "Open run Release checks" }).click();
+  await expect(runs.getByText("WEB-1 · v1 · Login succeeds")).toBeVisible();
+  await expect(runs.getByText("Assigned to Repository Owner")).toBeVisible();
+  await runs.getByText("WEB-1 · v1 · Login succeeds").click();
+  await expect(runs.getByText("Open sign-in form")).toBeVisible();
+  const runAccessibility = await new AxeBuilder({ page })
+    .include(".run-panel")
+    .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+    .analyze();
+  expect(runAccessibility.violations).toEqual([]);
+  await page.getByRole("button", { name: "Plans and runs" }).click();
   await page.getByLabel("Deleted cases").check();
   await page.getByRole("button", { name: "Open case WEB-1 Secure login succeeds" }).click();
   await page.getByRole("button", { name: "Restore case", exact: true }).click();

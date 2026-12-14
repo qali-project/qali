@@ -12,6 +12,32 @@ import (
 	"github.com/google/uuid"
 )
 
+const assignRunCase = `-- name: AssignRunCase :execrows
+UPDATE qali.run_cases SET assignee_id=$1
+WHERE workspace_id=qali.current_workspace() AND project_id=$2
+ AND run_id=$3 AND case_id=$4
+`
+
+type AssignRunCaseParams struct {
+	AssigneeID *uuid.UUID
+	ProjectID  uuid.UUID
+	RunID      uuid.UUID
+	CaseID     uuid.UUID
+}
+
+func (q *Queries) AssignRunCase(ctx context.Context, arg AssignRunCaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, assignRunCase,
+		arg.AssigneeID,
+		arg.ProjectID,
+		arg.RunID,
+		arg.CaseID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cases = `-- name: Cases :many
 SELECT c.id, c.workspace_id, c.project_id, c.suite_id, c.number, c.position, c.version, c.created_by, c.created_at, c.updated_at, c.deleted_at, r.content FROM qali.test_cases c
 JOIN qali.case_revisions r ON (r.workspace_id, r.project_id, r.case_id, r.version) = (c.workspace_id, c.project_id, c.id, c.version)
@@ -83,6 +109,49 @@ func (q *Queries) Cases(ctx context.Context, arg CasesParams) ([]CasesRow, error
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.Content,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const currentSelection = `-- name: CurrentSelection :many
+SELECT id,number,version,deleted_at FROM qali.test_cases
+WHERE workspace_id=qali.current_workspace() AND project_id=$1
+ AND id=ANY($2::uuid[])
+`
+
+type CurrentSelectionParams struct {
+	ProjectID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+type CurrentSelectionRow struct {
+	ID        uuid.UUID
+	Number    int64
+	Version   int32
+	DeletedAt *time.Time
+}
+
+func (q *Queries) CurrentSelection(ctx context.Context, arg CurrentSelectionParams) ([]CurrentSelectionRow, error) {
+	rows, err := q.db.Query(ctx, currentSelection, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CurrentSelectionRow
+	for rows.Next() {
+		var i CurrentSelectionRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Version,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -206,6 +275,70 @@ func (q *Queries) InsertRevision(ctx context.Context, arg InsertRevisionParams) 
 	return err
 }
 
+const insertRun = `-- name: InsertRun :exec
+INSERT INTO qali.test_runs (workspace_id,project_id,id,name,mode,state,plan_id,environment_id,environment_name,created_by,created_at)
+VALUES (qali.current_workspace(),$1,$2,$3,$4,$5,
+ $6,$7,$8,$9,$10)
+`
+
+type InsertRunParams struct {
+	ProjectID       uuid.UUID
+	ID              uuid.UUID
+	Name            string
+	Mode            string
+	State           string
+	PlanID          *uuid.UUID
+	EnvironmentID   *uuid.UUID
+	EnvironmentName string
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+}
+
+func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
+	_, err := q.db.Exec(ctx, insertRun,
+		arg.ProjectID,
+		arg.ID,
+		arg.Name,
+		arg.Mode,
+		arg.State,
+		arg.PlanID,
+		arg.EnvironmentID,
+		arg.EnvironmentName,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertRunCase = `-- name: InsertRunCase :exec
+INSERT INTO qali.run_cases (workspace_id,project_id,run_id,case_id,version,position,display_id,assignee_id)
+VALUES (qali.current_workspace(),$1,$2,$3,$4,
+ $5,$6,$7)
+`
+
+type InsertRunCaseParams struct {
+	ProjectID  uuid.UUID
+	RunID      uuid.UUID
+	CaseID     uuid.UUID
+	Version    int32
+	Position   int32
+	DisplayID  string
+	AssigneeID *uuid.UUID
+}
+
+func (q *Queries) InsertRunCase(ctx context.Context, arg InsertRunCaseParams) error {
+	_, err := q.db.Exec(ctx, insertRunCase,
+		arg.ProjectID,
+		arg.RunID,
+		arg.CaseID,
+		arg.Version,
+		arg.Position,
+		arg.DisplayID,
+		arg.AssigneeID,
+	)
+	return err
+}
+
 const insertSuite = `-- name: InsertSuite :exec
 INSERT INTO qali.suites (id, workspace_id, project_id, parent_id, name, position, created_by, created_at, updated_at)
 VALUES ($1, qali.current_workspace(), $2, $3, $4, $5, $6, $7, $7)
@@ -232,6 +365,49 @@ func (q *Queries) InsertSuite(ctx context.Context, arg InsertSuiteParams) error 
 		arg.At,
 	)
 	return err
+}
+
+const insertTemplate = `-- name: InsertTemplate :one
+INSERT INTO qali.run_templates (workspace_id,project_id,id,kind,name,case_ids,created_by,created_at)
+VALUES (qali.current_workspace(),$1,$2,$3,
+ $4,$5,$6,$7)
+RETURNING id, workspace_id, project_id, kind, name, case_ids, version, created_by, created_at, deleted_at
+`
+
+type InsertTemplateParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+	Kind      string
+	Name      string
+	CaseIds   []uuid.UUID
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+}
+
+func (q *Queries) InsertTemplate(ctx context.Context, arg InsertTemplateParams) (QaliRunTemplate, error) {
+	row := q.db.QueryRow(ctx, insertTemplate,
+		arg.ProjectID,
+		arg.ID,
+		arg.Kind,
+		arg.Name,
+		arg.CaseIds,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	var i QaliRunTemplate
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.Kind,
+		&i.Name,
+		&i.CaseIds,
+		&i.Version,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
 }
 
 const nextNumber = `-- name: NextNumber :one
@@ -330,6 +506,118 @@ func (q *Queries) Revisions(ctx context.Context, arg RevisionsParams) ([]QaliCas
 	return items, nil
 }
 
+const runSnapshot = `-- name: RunSnapshot :many
+SELECT t.id, t.workspace_id, t.project_id, t.name, t.mode, t.state, t.plan_id, t.environment_id, t.environment_name, t.version, t.created_by, t.created_at, t.deleted_at, c.case_id,c.version,c.display_id,c.assignee_id,r.content
+FROM qali.test_runs t
+JOIN qali.run_cases c ON (c.workspace_id,c.project_id,c.run_id)=(t.workspace_id,t.project_id,t.id)
+JOIN qali.case_revisions r
+ ON (r.workspace_id,r.project_id,r.case_id,r.version)=(c.workspace_id,c.project_id,c.case_id,c.version)
+WHERE t.workspace_id=qali.current_workspace() AND t.project_id=$1
+ AND t.id=$2 AND t.deleted_at IS NULL
+ORDER BY c.position
+`
+
+type RunSnapshotParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+type RunSnapshotRow struct {
+	QaliTestRun QaliTestRun
+	CaseID      uuid.UUID
+	Version     int32
+	DisplayID   string
+	AssigneeID  *uuid.UUID
+	Content     []byte
+}
+
+// Read metadata and assignments at one statement snapshot, including during reassignment.
+func (q *Queries) RunSnapshot(ctx context.Context, arg RunSnapshotParams) ([]RunSnapshotRow, error) {
+	rows, err := q.db.Query(ctx, runSnapshot, arg.ProjectID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RunSnapshotRow
+	for rows.Next() {
+		var i RunSnapshotRow
+		if err := rows.Scan(
+			&i.QaliTestRun.ID,
+			&i.QaliTestRun.WorkspaceID,
+			&i.QaliTestRun.ProjectID,
+			&i.QaliTestRun.Name,
+			&i.QaliTestRun.Mode,
+			&i.QaliTestRun.State,
+			&i.QaliTestRun.PlanID,
+			&i.QaliTestRun.EnvironmentID,
+			&i.QaliTestRun.EnvironmentName,
+			&i.QaliTestRun.Version,
+			&i.QaliTestRun.CreatedBy,
+			&i.QaliTestRun.CreatedAt,
+			&i.QaliTestRun.DeletedAt,
+			&i.CaseID,
+			&i.Version,
+			&i.DisplayID,
+			&i.AssigneeID,
+			&i.Content,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const runs = `-- name: Runs :many
+SELECT id, workspace_id, project_id, name, mode, state, plan_id, environment_id, environment_name, version, created_by, created_at, deleted_at FROM qali.test_runs
+WHERE workspace_id=qali.current_workspace() AND project_id=$1
+ AND deleted_at IS NULL AND id>$2
+ORDER BY id LIMIT $3
+`
+
+type RunsParams struct {
+	ProjectID uuid.UUID
+	After     uuid.UUID
+	RowLimit  int32
+}
+
+func (q *Queries) Runs(ctx context.Context, arg RunsParams) ([]QaliTestRun, error) {
+	rows, err := q.db.Query(ctx, runs, arg.ProjectID, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QaliTestRun
+	for rows.Next() {
+		var i QaliTestRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.Name,
+			&i.Mode,
+			&i.State,
+			&i.PlanID,
+			&i.EnvironmentID,
+			&i.EnvironmentName,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveCase = `-- name: SaveCase :exec
 UPDATE qali.test_cases SET suite_id = $1, position = $2, version = version + 1,
  deleted_at = $3, updated_at = $4
@@ -351,6 +639,29 @@ func (q *Queries) SaveCase(ctx context.Context, arg SaveCaseParams) error {
 		arg.Position,
 		arg.DeletedAt,
 		arg.At,
+		arg.ProjectID,
+		arg.ID,
+	)
+	return err
+}
+
+const saveRun = `-- name: SaveRun :exec
+UPDATE qali.test_runs SET state=$1,version=version+1,deleted_at=$2
+WHERE workspace_id=qali.current_workspace() AND project_id=$3
+ AND id=$4 AND deleted_at IS NULL
+`
+
+type SaveRunParams struct {
+	State     string
+	DeletedAt *time.Time
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) SaveRun(ctx context.Context, arg SaveRunParams) error {
+	_, err := q.db.Exec(ctx, saveRun,
+		arg.State,
+		arg.DeletedAt,
 		arg.ProjectID,
 		arg.ID,
 	)
@@ -384,6 +695,45 @@ func (q *Queries) SaveSuite(ctx context.Context, arg SaveSuiteParams) error {
 		arg.ID,
 	)
 	return err
+}
+
+const saveTemplate = `-- name: SaveTemplate :one
+UPDATE qali.run_templates SET name=$1,case_ids=$2,
+ version=version+1,deleted_at=$3
+WHERE workspace_id=qali.current_workspace() AND project_id=$4
+ AND id=$5 AND deleted_at IS NULL RETURNING id, workspace_id, project_id, kind, name, case_ids, version, created_by, created_at, deleted_at
+`
+
+type SaveTemplateParams struct {
+	Name      string
+	CaseIds   []uuid.UUID
+	DeletedAt *time.Time
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) SaveTemplate(ctx context.Context, arg SaveTemplateParams) (QaliRunTemplate, error) {
+	row := q.db.QueryRow(ctx, saveTemplate,
+		arg.Name,
+		arg.CaseIds,
+		arg.DeletedAt,
+		arg.ProjectID,
+		arg.ID,
+	)
+	var i QaliRunTemplate
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.Kind,
+		&i.Name,
+		&i.CaseIds,
+		&i.Version,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
 }
 
 const suite = `-- name: Suite :one
@@ -496,6 +846,86 @@ func (q *Queries) Suites(ctx context.Context, arg SuitesParams) ([]QaliSuite, er
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const template = `-- name: Template :one
+SELECT id, workspace_id, project_id, kind, name, case_ids, version, created_by, created_at, deleted_at FROM qali.run_templates
+WHERE workspace_id=qali.current_workspace() AND project_id=$1
+ AND kind=$2 AND deleted_at IS NULL AND id=$3
+`
+
+type TemplateParams struct {
+	ProjectID uuid.UUID
+	Kind      string
+	ID        uuid.UUID
+}
+
+func (q *Queries) Template(ctx context.Context, arg TemplateParams) (QaliRunTemplate, error) {
+	row := q.db.QueryRow(ctx, template, arg.ProjectID, arg.Kind, arg.ID)
+	var i QaliRunTemplate
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.Kind,
+		&i.Name,
+		&i.CaseIds,
+		&i.Version,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const templates = `-- name: Templates :many
+SELECT id, workspace_id, project_id, kind, name, case_ids, version, created_by, created_at, deleted_at FROM qali.run_templates
+WHERE workspace_id=qali.current_workspace() AND project_id=$1
+ AND kind=$2 AND deleted_at IS NULL AND id>$3
+ORDER BY id LIMIT $4
+`
+
+type TemplatesParams struct {
+	ProjectID uuid.UUID
+	Kind      string
+	After     uuid.UUID
+	RowLimit  int32
+}
+
+func (q *Queries) Templates(ctx context.Context, arg TemplatesParams) ([]QaliRunTemplate, error) {
+	rows, err := q.db.Query(ctx, templates,
+		arg.ProjectID,
+		arg.Kind,
+		arg.After,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QaliRunTemplate
+	for rows.Next() {
+		var i QaliRunTemplate
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.Kind,
+			&i.Name,
+			&i.CaseIds,
+			&i.Version,
+			&i.CreatedBy,
+			&i.CreatedAt,
 			&i.DeletedAt,
 		); err != nil {
 			return nil, err

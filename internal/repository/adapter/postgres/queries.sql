@@ -72,3 +72,68 @@ SELECT * FROM qali.case_revisions WHERE workspace_id = qali.current_workspace() 
 -- name: Revisions :many
 SELECT * FROM qali.case_revisions WHERE workspace_id = qali.current_workspace() AND project_id = sqlc.arg(project_id) AND case_id = sqlc.arg(case_id) AND id > sqlc.arg(after)
 ORDER BY id LIMIT sqlc.arg(row_limit);
+
+-- name: Templates :many
+SELECT * FROM qali.run_templates
+WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
+ AND kind=sqlc.arg(kind) AND deleted_at IS NULL AND id>sqlc.arg(after)
+ORDER BY id LIMIT sqlc.arg(row_limit);
+
+-- name: Template :one
+SELECT * FROM qali.run_templates
+WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
+ AND kind=sqlc.arg(kind) AND deleted_at IS NULL AND id=sqlc.arg(id);
+
+-- name: InsertTemplate :one
+INSERT INTO qali.run_templates (workspace_id,project_id,id,kind,name,case_ids,created_by,created_at)
+VALUES (qali.current_workspace(),sqlc.arg(project_id),sqlc.arg(id),sqlc.arg(kind),
+ sqlc.arg(name),sqlc.arg(case_ids),sqlc.arg(created_by),sqlc.arg(created_at))
+RETURNING *;
+
+-- name: SaveTemplate :one
+UPDATE qali.run_templates SET name=sqlc.arg(name),case_ids=sqlc.arg(case_ids),
+ version=version+1,deleted_at=sqlc.narg(deleted_at)
+WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
+ AND id=sqlc.arg(id) AND deleted_at IS NULL RETURNING *;
+
+-- name: CurrentSelection :many
+SELECT id,number,version,deleted_at FROM qali.test_cases
+WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
+ AND id=ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: InsertRun :exec
+INSERT INTO qali.test_runs (workspace_id,project_id,id,name,mode,state,plan_id,environment_id,environment_name,created_by,created_at)
+VALUES (qali.current_workspace(),sqlc.arg(project_id),sqlc.arg(id),sqlc.arg(name),sqlc.arg(mode),sqlc.arg(state),
+ sqlc.narg(plan_id),sqlc.narg(environment_id),sqlc.arg(environment_name),sqlc.arg(created_by),sqlc.arg(created_at));
+
+-- name: InsertRunCase :exec
+INSERT INTO qali.run_cases (workspace_id,project_id,run_id,case_id,version,position,display_id,assignee_id)
+VALUES (qali.current_workspace(),sqlc.arg(project_id),sqlc.arg(run_id),sqlc.arg(case_id),sqlc.arg(version),
+ sqlc.arg(position),sqlc.arg(display_id),sqlc.narg(assignee_id));
+
+-- name: Runs :many
+SELECT * FROM qali.test_runs
+WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
+ AND deleted_at IS NULL AND id>sqlc.arg(after)
+ORDER BY id LIMIT sqlc.arg(row_limit);
+
+-- name: RunSnapshot :many
+-- Read metadata and assignments at one statement snapshot, including during reassignment.
+SELECT sqlc.embed(t), c.case_id,c.version,c.display_id,c.assignee_id,r.content
+FROM qali.test_runs t
+JOIN qali.run_cases c ON (c.workspace_id,c.project_id,c.run_id)=(t.workspace_id,t.project_id,t.id)
+JOIN qali.case_revisions r
+ ON (r.workspace_id,r.project_id,r.case_id,r.version)=(c.workspace_id,c.project_id,c.case_id,c.version)
+WHERE t.workspace_id=qali.current_workspace() AND t.project_id=sqlc.arg(project_id)
+ AND t.id=sqlc.arg(id) AND t.deleted_at IS NULL
+ORDER BY c.position;
+
+-- name: SaveRun :exec
+UPDATE qali.test_runs SET state=sqlc.arg(state),version=version+1,deleted_at=sqlc.narg(deleted_at)
+WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
+ AND id=sqlc.arg(id) AND deleted_at IS NULL;
+
+-- name: AssignRunCase :execrows
+UPDATE qali.run_cases SET assignee_id=sqlc.narg(assignee_id)
+WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
+ AND run_id=sqlc.arg(run_id) AND case_id=sqlc.arg(case_id);

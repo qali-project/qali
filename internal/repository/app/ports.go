@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/qali-project/qali/internal/authz"
+	identity "github.com/qali-project/qali/internal/identity/app"
 	"github.com/qali-project/qali/internal/platform/db"
 	"github.com/qali-project/qali/internal/repository/domain"
 	workspace "github.com/qali-project/qali/internal/workspace/app"
@@ -74,6 +75,8 @@ type Page[T any] struct {
 }
 
 type Projects interface {
+	ListRunAssignees(context.Context, workspace.Caller, uuid.UUID, uuid.UUID, workspace.PageRequest, identity.RequestMeta) (workspace.Page[workspace.RunAssignee], error)
+	EligibleAssignee(context.Context, db.Querier, uuid.UUID, uuid.UUID) (bool, error)
 	ProjectContext(context.Context, db.Querier, workspace.Caller, uuid.UUID, bool) (authz.Principal, workspace.Project, error)
 }
 
@@ -83,6 +86,7 @@ type RevisionAssets interface {
 	Copy(context.Context, db.Querier, uuid.UUID, uuid.UUID, int32, int32) error
 }
 type Repository interface {
+	PlanningRepository
 	Suite(context.Context, db.Querier, uuid.UUID, uuid.UUID) (Suite, error)
 	Suites(context.Context, db.Querier, uuid.UUID, bool, PositionKey, int) ([]Suite, error)
 	InsertSuite(context.Context, db.Querier, uuid.UUID, Suite) error

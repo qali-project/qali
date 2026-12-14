@@ -235,6 +235,30 @@ type QaliRepositoryCounter struct {
 	LastNumber  int64
 }
 
+type QaliRunCase struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	RunID       uuid.UUID
+	CaseID      uuid.UUID
+	Version     int32
+	Position    int32
+	DisplayID   string
+	AssigneeID  *uuid.UUID
+}
+
+type QaliRunTemplate struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	Kind        string
+	Name        string
+	CaseIds     []uuid.UUID
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	DeletedAt   *time.Time
+}
+
 type QaliSession struct {
 	ID            uuid.UUID
 	UserID        uuid.UUID
@@ -291,6 +315,22 @@ type QaliTestCase struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	DeletedAt   *time.Time
+}
+
+type QaliTestRun struct {
+	ID              uuid.UUID
+	WorkspaceID     uuid.UUID
+	ProjectID       uuid.UUID
+	Name            string
+	Mode            string
+	State           string
+	PlanID          *uuid.UUID
+	EnvironmentID   *uuid.UUID
+	EnvironmentName string
+	Version         int32
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+	DeletedAt       *time.Time
 }
 
 type QaliUser struct {
