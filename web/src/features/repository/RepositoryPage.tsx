@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { usePageTitle } from "../../app/title";
 import { FormError } from "../../components/TextField";
 import type { components } from "../../generated/api";
@@ -49,7 +49,8 @@ export function RepositoryPage() {
 function Repository({ path, project }: { path: RepositoryPath; project: Project }) {
   const { client } = useAuth();
   const queries = useQueryClient();
-  const [showRuns, setShowRuns] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [showRuns, setShowRuns] = useState(searchParams.has("automationRun"));
   const [suiteId, setSuiteId] = useState<string>();
   const [selected, setSelected] = useState<TestCase | "new">();
   const [deleted, setDeleted] = useState(false);

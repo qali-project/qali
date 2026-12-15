@@ -98,6 +98,10 @@ func (s *Service) Automate(ctx context.Context, c CIPrincipal, cmd AutomationCom
 	return out, err
 }
 
+func automationURL(ws, project, run uuid.UUID) string {
+	return "/w/" + ws.String() + "/projects/" + project.String() + "?automationRun=" + run.String()
+}
+
 func (s *Service) applyAutomation(ctx context.Context, tx *db.WriteTx, c CIPrincipal, cmd AutomationCommand, now time.Time) (uuid.UUID, any, error) {
 	if cmd.Operation == "start" {
 		if !domain.CIName(cmd.Name) {
@@ -107,7 +111,7 @@ func (s *Service) applyAutomation(ctx context.Context, tx *db.WriteTx, c CIPrinc
 		if err != nil {
 			return uuid.Nil, nil, err
 		}
-		run := AutomationRun{ID: id, Name: cmd.Name, CreatedAt: now, HeartbeatAt: now}
+		run := AutomationRun{ID: id, RunURL: automationURL(c.workspace, c.project, id), Name: cmd.Name, CreatedAt: now, HeartbeatAt: now}
 		return id, run, s.cfg.Repo.InsertAutomationRun(ctx, tx, c.project, c.id, run)
 	}
 	run, err := s.cfg.Repo.AutomationRun(ctx, tx, c.project, cmd.RunID)
@@ -117,6 +121,7 @@ func (s *Service) applyAutomation(ctx context.Context, tx *db.WriteTx, c CIPrinc
 	if run.CompletedAt != nil {
 		return uuid.Nil, nil, ErrState
 	}
+	run.RunURL = automationURL(c.workspace, c.project, run.ID)
 	run.HeartbeatAt = now
 	if cmd.Operation == "complete" {
 		run.CompletedAt = &now
@@ -188,6 +193,9 @@ func (s *Service) AutomationRuns(ctx context.Context, r PlanningRequest, pr work
 	}
 	err = s.readPlanning(ctx, r, "runs.read", func(q db.Querier, a planningAccess) error {
 		rows, err := s.cfg.Repo.AutomationRuns(ctx, q, r.Project, after, limit+1)
+		for i := range rows {
+			rows[i].RunURL = automationURL(r.Workspace, r.Project, rows[i].ID)
+		}
 		out.Items, out.NextCursor = pagination.Page(s.cursors, b, rows, limit, func(v AutomationRun) uuid.UUID { return v.ID })
 		return err
 	})

@@ -28,6 +28,7 @@ type CIRecord struct {
 }
 
 type AutomationRun struct {
+	RunURL      string     `json:"runUrl,omitempty"`
 	ID          uuid.UUID  `json:"id"`
 	Name        string     `json:"name"`
 	CreatedAt   time.Time  `json:"createdAt"`

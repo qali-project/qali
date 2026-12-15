@@ -734,7 +734,10 @@ type AutomationRun struct {
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
 	ResultCount int32              `json:"resultCount"`
-	Unmatched   int32              `json:"unmatched"`
+
+	// RunUrl Relative link to this run in the authenticated project UI.
+	RunUrl    *string `json:"runUrl,omitempty"`
+	Unmatched int32   `json:"unmatched"`
 }
 
 // AutomationRunPage defines model for AutomationRunPage.

@@ -1537,6 +1537,11 @@ export interface components {
             name: string;
         };
         AutomationRun: {
+            /**
+             * Format: uri-reference
+             * @description Relative link to this run in the authenticated project UI.
+             */
+            runUrl?: string;
             /** Format: uuid */
             id: string;
             name: string;

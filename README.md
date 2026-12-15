@@ -9,6 +9,8 @@ proprietary cloud service.
 > is not ready for production use. Installation packages and supported upgrade
 > instructions will be published with the first release.
 
+See [Publishing CI results](examples/ci/README.md) for the JUnit and JSON CLI and pipeline examples.
+
 ## What Qali is for
 
 Qali is designed to help a team:

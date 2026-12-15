@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { problemCode } from "../../api/client";
@@ -15,7 +16,10 @@ const credentials = `${root}/ci-credentials` as const;
 const runs = `${root}/automation-runs` as const;
 
 export function AutomationPanel({ path, project }: { path: RepositoryPath; project: Project }) {
-  const [open, setOpen] = useState(false);
+  const [params] = useSearchParams();
+  const target = params.get("automationRun") ?? "";
+  const initial = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target) ? target : "";
+  const [open, setOpen] = useState(!!initial);
   return (
     <>
       <button className="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -26,7 +30,7 @@ export function AutomationPanel({ path, project }: { path: RepositoryPath; proje
           {can(project, "credentials.manage_ci") && !project.archivedAt && (
             <Credentials path={path} />
           )}
-          {can(project, "results.read") && <RunList path={path} />}
+          {can(project, "results.read") && <RunList path={path} initial={initial} />}
         </section>
       )}
     </>
@@ -205,9 +209,9 @@ function Credentials({ path }: { path: RepositoryPath }) {
   );
 }
 
-function RunList({ path }: { path: RepositoryPath }) {
+function RunList({ path, initial }: { path: RepositoryPath; initial: string }) {
   const { client } = useAuth();
-  const [runId, setRunId] = useState("");
+  const [runId, setRunId] = useState(initial);
   const list = usePages<Models["AutomationRun"]>(path, "automation runs", (cursor) =>
     client.GET(runs, { params: { path, query: { cursor, limit: 50 } } }),
   );

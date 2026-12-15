@@ -131,6 +131,10 @@ test-e2e: build-binary ## Playwright journeys against the production binary
 	rm -rf bin/e2e-secrets
 	QALI_E2E_BINARY="../$(BIN)" $(GO) run ./tools/e2eenv -C web bin/e2e-secrets -- npx playwright test
 
+.PHONY: build-cli
+build-cli: ## Build the standalone static CI publisher
+	CGO_ENABLED=0 $(GO) build $(GO_BUILD_FLAGS) -o bin/qali-ci$(GOEXE) ./cmd/qali-ci
+
 build: build-binary image deploy-check test-deploy ## Production binary, container image, and verified Compose deployment
 
 build-web: $(WEB_DEPS)

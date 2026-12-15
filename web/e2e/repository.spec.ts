@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, request, test } from "@playwright/test";
+import type { components } from "../src/generated/api";
 import { setupToken } from "./setup";
 import { Authenticator } from "./totp";
 
@@ -50,6 +51,27 @@ test("project, nested suite, case editing, immutable history, search and restore
   await runs.getByRole("button", { name: "Issue CI token" }).press("Enter");
   const issued = runs.getByLabel("One-time CI token");
   await expect(issued).toHaveValue(/^qali_ci_[a-z2-7]{16}_[A-Za-z0-9_-]{43}$/);
+  const machine = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+    extraHTTPHeaders: { Authorization: "Bearer " + (await issued.inputValue()) },
+  });
+  const started = await machine.post("/api/v1/automation/runs", {
+    headers: { "Idempotency-Key": "browser-start" },
+    data: { name: "Published suite" },
+  });
+  expect(started.status()).toBe(201);
+  const run = (await started.json()) as components["schemas"]["AutomationRun"];
+  if (!run.runUrl) throw new Error("Missing automation run URL");
+  const posted = await machine.post(`/api/v1/automation/runs/${run.id}/results`, {
+    headers: { "Idempotency-Key": "browser-results" },
+    data: { results: [{ name: "Published check", status: "passed", durationMs: 12 }] },
+  });
+  expect(posted.status()).toBe(200);
+  await machine.dispose();
+  const linked = await page.context().newPage();
+  await linked.goto(run.runUrl);
+  await expect(linked.getByText(/Published check.*Unmatched/)).toBeVisible();
+  await linked.close();
   await runs.getByRole("button", { name: "Hide token" }).press("Enter");
   await expect(issued).toHaveCount(0);
   await runs.getByRole("button", { name: "Rotate Nightly" }).press("Enter");

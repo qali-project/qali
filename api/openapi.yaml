@@ -3256,6 +3256,12 @@ components:
           ],
         "properties":
           {
+            "runUrl":
+              {
+                "type": "string",
+                "format": "uri-reference",
+                "description": "Relative link to this run in the authenticated project UI.",
+              },
             "id": { "type": "string", "format": "uuid" },
             "name": { "type": "string", "minLength": 1, "maxLength": 200 },
             "createdAt": { "type": "string", "format": "date-time" },
