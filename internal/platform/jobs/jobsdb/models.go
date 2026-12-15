@@ -441,6 +441,7 @@ type QaliTestRun struct {
 	CreatedBy       uuid.UUID
 	CreatedAt       time.Time
 	DeletedAt       *time.Time
+	CompletedAt     *time.Time
 }
 
 type QaliUser struct {

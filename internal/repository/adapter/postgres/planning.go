@@ -98,7 +98,7 @@ func (Repository) InsertRun(ctx context.Context, q db.Querier, p uuid.UUID, r ap
 }
 
 func (Repository) SaveRun(ctx context.Context, q db.Querier, p uuid.UUID, r app.Run, deleted *time.Time) error {
-	return db.MapError(queries(q).SaveRun(ctx, repodb.SaveRunParams{ProjectID: p, ID: r.ID, State: r.State, DeletedAt: deleted}))
+	return db.MapError(queries(q).SaveRun(ctx, repodb.SaveRunParams{CompletedAt: r.CompletedAt, ProjectID: p, ID: r.ID, State: r.State, DeletedAt: deleted}))
 }
 
 func (Repository) AssignRunCase(ctx context.Context, q db.Querier, p, run, id uuid.UUID, user *uuid.UUID) error {

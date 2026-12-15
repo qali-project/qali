@@ -1258,6 +1258,12 @@ type RecoveryRequest struct {
 	RecoveryCode string `json:"recoveryCode"`
 }
 
+// ReportPage defines model for ReportPage.
+type ReportPage struct {
+	Items      []RunReport `json:"items"`
+	NextCursor string      `json:"nextCursor"`
+}
+
 // RunAssignee defines model for RunAssignee.
 type RunAssignee struct {
 	DisplayName string             `json:"displayName"`
@@ -1327,6 +1333,29 @@ type RunInputMode string
 type RunList struct {
 	Items      []RunSummary `json:"items"`
 	NextCursor *string      `json:"nextCursor"`
+}
+
+// RunReport Current results per run. Progress and passRate are rounded basis points or null. Elapsed time requires a recorded completion. Defects include all attempts.
+type RunReport struct {
+	Automated  int                `json:"automated"`
+	Blocked    int                `json:"blocked"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	Defects    int                `json:"defects"`
+	DurationMs int                `json:"durationMs"`
+	ElapsedMs  int                `json:"elapsedMs"`
+	Failed     int                `json:"failed"`
+	Id         openapi_types.UUID `json:"id"`
+	Manual     int                `json:"manual"`
+	Name       string             `json:"name"`
+	PassRate   int                `json:"passRate"`
+	Passed     int                `json:"passed"`
+	Progress   int                `json:"progress"`
+	RetryCount int                `json:"retryCount"`
+	Skipped    int                `json:"skipped"`
+	Source     string             `json:"source"`
+	State      string             `json:"state"`
+	Total      int                `json:"total"`
+	Untested   int                `json:"untested"`
 }
 
 // RunSummary defines model for RunSummary.
@@ -1676,6 +1705,22 @@ type DeletePlanParams struct {
 type ReplacePlanParams struct {
 	// IfMatch The ETag ("<version>") of the representation being changed. Missing answers 428; stale answers 412 (ADR-0003).
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// ListReportsParams defines parameters for ListReports.
+type ListReportsParams struct {
+	Source *string `form:"source,omitempty" json:"source,omitempty"`
+	State  *string `form:"state,omitempty" json:"state,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ExportReportsParams defines parameters for ExportReports.
+type ExportReportsParams struct {
+	Source *string `form:"source,omitempty" json:"source,omitempty"`
+	State  *string `form:"state,omitempty" json:"state,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // RestoreProjectParams defines parameters for RestoreProject.
@@ -2178,6 +2223,12 @@ type ServerInterface interface {
 	// (PUT /api/v1/workspaces/{workspaceId}/projects/{projectId}/plans/{planId})
 	ReplacePlan(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, planId openapi_types.UUID, params ReplacePlanParams)
 
+	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/reports)
+	ListReports(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ListReportsParams)
+
+	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/reports.csv)
+	ExportReports(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ExportReportsParams)
+
 	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/restore)
 	RestoreProject(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params RestoreProjectParams)
 
@@ -2669,6 +2720,16 @@ func (_ Unimplemented) GetPlan(w http.ResponseWriter, r *http.Request, workspace
 
 // (PUT /api/v1/workspaces/{workspaceId}/projects/{projectId}/plans/{planId})
 func (_ Unimplemented) ReplacePlan(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, planId openapi_types.UUID, params ReplacePlanParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/reports)
+func (_ Unimplemented) ListReports(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ListReportsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/reports.csv)
+func (_ Unimplemented) ExportReports(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ExportReportsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5576,6 +5637,186 @@ func (siw *ServerInterfaceWrapper) ReplacePlan(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListReports operation middleware
+func (siw *ServerInterfaceWrapper) ListReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReportsParams
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReports(w, r, workspaceId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportReports operation middleware
+func (siw *ServerInterfaceWrapper) ExportReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportReportsParams
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportReports(w, r, workspaceId, projectId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RestoreProject operation middleware
 func (siw *ServerInterfaceWrapper) RestoreProject(w http.ResponseWriter, r *http.Request) {
 
@@ -8136,6 +8377,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/ci-credentials/{credentialId}", wrapper.RevokeCiCredential)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/reports", wrapper.ListReports)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/reports.csv", wrapper.ExportReports)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/automation-runs", wrapper.ListAutomationRuns)

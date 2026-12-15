@@ -1057,6 +1057,119 @@ func (q *Queries) ReplayAttempt(ctx context.Context, arg ReplayAttemptParams) (Q
 	return i, err
 }
 
+const reportPage = `-- name: ReportPage :many
+WITH history AS (
+ SELECT m.id,m.name,m.state,m.created_at,m.completed_at,'manual'::text AS source
+ FROM qali.test_runs m
+ WHERE m.workspace_id=qali.current_workspace() AND m.project_id = $1 AND m.deleted_at IS NULL
+ UNION ALL
+ SELECT a.id,a.name,CASE WHEN a.completed_at IS NULL THEN 'active' ELSE 'completed' END,
+ a.created_at,a.completed_at,'automated'::text
+ FROM qali.automation_runs a
+ WHERE a.workspace_id=qali.current_workspace() AND a.project_id = $1
+), selected AS (
+ SELECT id, name, state, created_at, completed_at, source FROM history h
+ WHERE ($2::text='' OR h.source = $2)
+ AND ($3::text='' OR h.state = $3)
+ AND (h.created_at,h.id)<($4::timestamptz,$5::uuid)
+ ORDER BY h.created_at DESC,h.id DESC LIMIT $6
+)
+SELECT s.id,s.name,s.state,s.created_at,s.source,
+ COALESCE(EXTRACT(epoch FROM (s.completed_at-s.created_at))*1000,-1)::bigint AS elapsed_ms,
+ COALESCE(g.status,'')::text AS outcome,COALESCE(g.cases,0)::integer AS cases,
+ COALESCE(g.ms,0)::bigint AS duration_ms, COALESCE(g.retries,0)::integer AS retries,
+ CASE WHEN s.source='manual' THEN (
+ SELECT count(*) FROM qali.result_attempts x JOIN qali.defects d
+ ON (d.workspace_id,d.project_id,d.attempt_id)=(x.workspace_id,x.project_id,x.id)
+ WHERE x.workspace_id=qali.current_workspace() AND x.project_id = $1 AND x.run_id=s.id
+ ) ELSE 0 END::integer AS defects
+FROM selected s
+LEFT JOIN LATERAL (
+ SELECT current_results.status,count(*) AS cases,sum(current_results.duration_ms) AS ms,sum(current_results.retries) AS retries
+ FROM (
+ SELECT COALESCE(latest.status,'untested') AS status,latest.duration_ms,latest.seq-1 AS retries
+ FROM qali.run_cases c LEFT JOIN LATERAL (
+ SELECT x.status,x.duration_ms,x.seq FROM qali.result_attempts x
+ WHERE (x.workspace_id,x.project_id,x.run_id,x.case_id)=(c.workspace_id,c.project_id,c.run_id,c.case_id)
+ ORDER BY x.seq DESC LIMIT 1
+ ) latest ON true
+ WHERE s.source='manual' AND c.workspace_id=qali.current_workspace() AND c.project_id = $1 AND c.run_id=s.id
+ UNION ALL
+ SELECT ranked.status,ranked.duration_ms,ranked.retries FROM (
+ SELECT ar.status,ar.duration_ms,
+ count(*) OVER test_key - 1 AS retries, row_number() OVER (test_key ORDER BY ar.seq DESC) AS position
+ FROM qali.automation_results ar
+ WHERE s.source='automated' AND ar.workspace_id=qali.current_workspace() AND ar.project_id = $1 AND ar.run_id=s.id
+ WINDOW test_key AS (PARTITION BY ar.case_id, CASE WHEN ar.case_id IS NULL THEN ar.name END)
+ ) ranked WHERE ranked.position=1
+ ) current_results GROUP BY current_results.status
+) g ON true
+ORDER BY s.created_at DESC,s.id DESC
+`
+
+type ReportPageParams struct {
+	ProjectID    uuid.UUID
+	SourceFilter string
+	StateFilter  string
+	BeforeTime   time.Time
+	BeforeID     uuid.UUID
+	RowLimit     int32
+}
+
+type ReportPageRow struct {
+	ID         uuid.UUID
+	Name       string
+	State      string
+	CreatedAt  time.Time
+	Source     string
+	ElapsedMs  int64
+	Outcome    string
+	Cases      int32
+	DurationMs int64
+	Retries    int32
+	Defects    int32
+}
+
+// Limit runs before reading their current results. Keep a single statement snapshot.
+func (q *Queries) ReportPage(ctx context.Context, arg ReportPageParams) ([]ReportPageRow, error) {
+	rows, err := q.db.Query(ctx, reportPage,
+		arg.ProjectID,
+		arg.SourceFilter,
+		arg.StateFilter,
+		arg.BeforeTime,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReportPageRow
+	for rows.Next() {
+		var i ReportPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.State,
+			&i.CreatedAt,
+			&i.Source,
+			&i.ElapsedMs,
+			&i.Outcome,
+			&i.Cases,
+			&i.DurationMs,
+			&i.Retries,
+			&i.Defects,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revision = `-- name: Revision :one
 SELECT id, workspace_id, project_id, case_id, version, content, title, status, tags, search_document, created_by, created_at, change FROM qali.case_revisions WHERE workspace_id = qali.current_workspace() AND project_id = $1 AND case_id = $2 AND id = $3
 `
@@ -1172,7 +1285,7 @@ func (q *Queries) RevokeCI(ctx context.Context, arg RevokeCIParams) (QaliCiCrede
 }
 
 const runSnapshot = `-- name: RunSnapshot :many
-SELECT t.id, t.workspace_id, t.project_id, t.name, t.mode, t.state, t.plan_id, t.environment_id, t.environment_name, t.version, t.created_by, t.created_at, t.deleted_at, c.case_id,c.version,c.display_id,c.assignee_id,r.content,
+SELECT t.id, t.workspace_id, t.project_id, t.name, t.mode, t.state, t.plan_id, t.environment_id, t.environment_name, t.version, t.created_by, t.created_at, t.deleted_at, t.completed_at, c.case_id,c.version,c.display_id,c.assignee_id,r.content,
  COALESCE(a.seq,0)::integer AS seq, COALESCE(a.status,'untested')::text AS result_status, COALESCE(a.duration_ms,0)::bigint AS duration_ms
 FROM qali.test_runs t
 JOIN qali.run_cases c ON (c.workspace_id,c.project_id,c.run_id)=(t.workspace_id,t.project_id,t.id)
@@ -1229,6 +1342,7 @@ func (q *Queries) RunSnapshot(ctx context.Context, arg RunSnapshotParams) ([]Run
 			&i.QaliTestRun.CreatedBy,
 			&i.QaliTestRun.CreatedAt,
 			&i.QaliTestRun.DeletedAt,
+			&i.QaliTestRun.CompletedAt,
 			&i.CaseID,
 			&i.Version,
 			&i.DisplayID,
@@ -1249,7 +1363,7 @@ func (q *Queries) RunSnapshot(ctx context.Context, arg RunSnapshotParams) ([]Run
 }
 
 const runs = `-- name: Runs :many
-SELECT id, workspace_id, project_id, name, mode, state, plan_id, environment_id, environment_name, version, created_by, created_at, deleted_at FROM qali.test_runs
+SELECT id, workspace_id, project_id, name, mode, state, plan_id, environment_id, environment_name, version, created_by, created_at, deleted_at, completed_at FROM qali.test_runs
 WHERE workspace_id=qali.current_workspace() AND project_id=$1
  AND deleted_at IS NULL AND id>$2
 ORDER BY id LIMIT $3
@@ -1284,6 +1398,7 @@ func (q *Queries) Runs(ctx context.Context, arg RunsParams) ([]QaliTestRun, erro
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.DeletedAt,
+			&i.CompletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1347,20 +1462,24 @@ func (q *Queries) SaveReplayKey(ctx context.Context, arg SaveReplayKeyParams) er
 }
 
 const saveRun = `-- name: SaveRun :exec
-UPDATE qali.test_runs SET state=$1,version=version+1,deleted_at=$2
-WHERE workspace_id=qali.current_workspace() AND project_id=$3
- AND id=$4 AND deleted_at IS NULL
+UPDATE qali.test_runs SET
+ completed_at=COALESCE(completed_at,$1),
+ state=$2,version=version+1,deleted_at=$3
+WHERE workspace_id=qali.current_workspace() AND project_id=$4
+ AND id=$5 AND deleted_at IS NULL
 `
 
 type SaveRunParams struct {
-	State     string
-	DeletedAt *time.Time
-	ProjectID uuid.UUID
-	ID        uuid.UUID
+	CompletedAt *time.Time
+	State       string
+	DeletedAt   *time.Time
+	ProjectID   uuid.UUID
+	ID          uuid.UUID
 }
 
 func (q *Queries) SaveRun(ctx context.Context, arg SaveRunParams) error {
 	_, err := q.db.Exec(ctx, saveRun,
+		arg.CompletedAt,
 		arg.State,
 		arg.DeletedAt,
 		arg.ProjectID,

@@ -210,6 +210,10 @@ func (s *Service) ChangeRun(ctx context.Context, r PlanningRequest, id uuid.UUID
 				return err
 			}
 			run.State = in.State
+			if run.State == "completed" {
+				now := s.cfg.Clock.Now()
+				run.CompletedAt = &now
+			}
 			metadata["state"] = run.State
 		case "assign":
 			if err := s.checkAssignment(ctx, tx, a, run.State, in.AssigneeID); err != nil {

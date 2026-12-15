@@ -7,6 +7,7 @@ import type { components } from "../../generated/api";
 import { useAuth } from "../auth/AuthContext";
 import { WorkspaceState } from "../admin/NotPermitted";
 import { can, ifMatch, inWorkspace, useWorkspace, type Project } from "../admin/workspace";
+import { Reports } from "./Reports";
 import { CaseEditor } from "./CaseEditor";
 import { ProjectSettings } from "./ProjectSettings";
 
@@ -144,6 +145,7 @@ function Repository({ path, project }: { path: RepositoryPath; project: Project 
       </p>
       {project.description && <p style={{ whiteSpace: "pre-wrap" }}>{project.description}</p>}
       <ProjectSettings project={project} path={path} />
+      {can(project, "reports.read") && <Reports key={project.id} path={path} project={project} />}
       {can(project, "runs.read") && (
         <>
           <button

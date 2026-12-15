@@ -71,6 +71,16 @@ test("project, nested suite, case editing, immutable history, search and restore
   const linked = await page.context().newPage();
   await linked.goto(run.runUrl);
   await expect(linked.getByText(/Published check.*Unmatched/)).toBeVisible();
+  await linked.getByRole("button", { name: "Reports", exact: true }).press("Enter");
+  const automated = linked.getByRole("region", { name: "Run reports" });
+  await automated.getByLabel("Run source").selectOption("automated");
+  await expect(automated.getByText("Published suite")).toBeVisible();
+  await expect(automated.getByText(/Manual 0 · Automated 1/)).toBeVisible();
+  await expect(automated.getByText(/Duration 12 ms/)).toBeVisible();
+  await expect(automated.getByText(/Pass rate 100.0%/)).toBeVisible();
+  const downloaded = linked.waitForEvent("download");
+  await automated.getByRole("button", { name: "Export page as CSV" }).press("Enter");
+  expect((await downloaded).suggestedFilename()).toBe("run-reports-1.csv");
   await linked.close();
   await runs.getByRole("button", { name: "Hide token" }).press("Enter");
   await expect(issued).toHaveCount(0);
@@ -255,5 +265,22 @@ test("project, nested suite, case editing, immutable history, search and restore
   await activate("Complete run");
   await expect(panel.getByText("completed · express", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Save result" })).toHaveCount(0);
+  await runner.getByRole("button", { name: "Reports", exact: true }).press("Enter");
+  const manual = runner.getByRole("region", { name: "Run reports" });
+  await manual.getByLabel("Run state").selectOption("completed");
+  await expect(manual.getByText(/Pass rate 66.7%/)).toBeVisible();
+  await expect(manual.getByText(/Passed 2 · Failed 0 · Blocked 1/)).toBeVisible();
+  await expect(manual.getByText(/Manual 3 · Automated 0 · Retries 1 · Defects 1/)).toBeVisible();
+  await expect(manual.getByText(/Duration 450 ms/)).toBeVisible();
+  expect(
+    (
+      await new AxeBuilder({ page: runner })
+        .include('[aria-label="Run reports"]')
+        .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await manual.getByLabel("Run source").selectOption("automated");
+  await expect(manual.getByText("No matching runs.")).toBeVisible();
   await context.close();
 });

@@ -135,7 +135,9 @@ WHERE t.workspace_id=qali.current_workspace() AND t.project_id=sqlc.arg(project_
 ORDER BY c.position;
 
 -- name: SaveRun :exec
-UPDATE qali.test_runs SET state=sqlc.arg(state),version=version+1,deleted_at=sqlc.narg(deleted_at)
+UPDATE qali.test_runs SET
+ completed_at=COALESCE(completed_at,sqlc.narg(completed_at)),
+ state=sqlc.arg(state),version=version+1,deleted_at=sqlc.narg(deleted_at)
 WHERE workspace_id=qali.current_workspace() AND project_id=sqlc.arg(project_id)
  AND id=sqlc.arg(id) AND deleted_at IS NULL;
 
@@ -250,3 +252,53 @@ VALUES(qali.current_workspace(),@project_id,@credential_id,@operation,@key_hash,
 
 -- name: ExpireCIReplay :execrows
 DELETE FROM qali.automation_replays WHERE workspace_id=qali.current_workspace() AND expires_at <= @at;
+
+-- name: ReportPage :many
+-- Limit runs before reading their current results. Keep a single statement snapshot.
+WITH history AS (
+ SELECT m.id,m.name,m.state,m.created_at,m.completed_at,'manual'::text AS source
+ FROM qali.test_runs m
+ WHERE m.workspace_id=qali.current_workspace() AND m.project_id = @project_id AND m.deleted_at IS NULL
+ UNION ALL
+ SELECT a.id,a.name,CASE WHEN a.completed_at IS NULL THEN 'active' ELSE 'completed' END,
+ a.created_at,a.completed_at,'automated'::text
+ FROM qali.automation_runs a
+ WHERE a.workspace_id=qali.current_workspace() AND a.project_id = @project_id
+), selected AS (
+ SELECT * FROM history h
+ WHERE (@source_filter::text='' OR h.source = @source_filter)
+ AND (@state_filter::text='' OR h.state = @state_filter)
+ AND (h.created_at,h.id)<(@before_time::timestamptz,@before_id::uuid)
+ ORDER BY h.created_at DESC,h.id DESC LIMIT @row_limit
+)
+SELECT s.id,s.name,s.state,s.created_at,s.source,
+ COALESCE(EXTRACT(epoch FROM (s.completed_at-s.created_at))*1000,-1)::bigint AS elapsed_ms,
+ COALESCE(g.status,'')::text AS outcome,COALESCE(g.cases,0)::integer AS cases,
+ COALESCE(g.ms,0)::bigint AS duration_ms, COALESCE(g.retries,0)::integer AS retries,
+ CASE WHEN s.source='manual' THEN (
+ SELECT count(*) FROM qali.result_attempts x JOIN qali.defects d
+ ON (d.workspace_id,d.project_id,d.attempt_id)=(x.workspace_id,x.project_id,x.id)
+ WHERE x.workspace_id=qali.current_workspace() AND x.project_id = @project_id AND x.run_id=s.id
+ ) ELSE 0 END::integer AS defects
+FROM selected s
+LEFT JOIN LATERAL (
+ SELECT current_results.status,count(*) AS cases,sum(current_results.duration_ms) AS ms,sum(current_results.retries) AS retries
+ FROM (
+ SELECT COALESCE(latest.status,'untested') AS status,latest.duration_ms,latest.seq-1 AS retries
+ FROM qali.run_cases c LEFT JOIN LATERAL (
+ SELECT x.status,x.duration_ms,x.seq FROM qali.result_attempts x
+ WHERE (x.workspace_id,x.project_id,x.run_id,x.case_id)=(c.workspace_id,c.project_id,c.run_id,c.case_id)
+ ORDER BY x.seq DESC LIMIT 1
+ ) latest ON true
+ WHERE s.source='manual' AND c.workspace_id=qali.current_workspace() AND c.project_id = @project_id AND c.run_id=s.id
+ UNION ALL
+ SELECT ranked.status,ranked.duration_ms,ranked.retries FROM (
+ SELECT ar.status,ar.duration_ms,
+ count(*) OVER test_key - 1 AS retries, row_number() OVER (test_key ORDER BY ar.seq DESC) AS position
+ FROM qali.automation_results ar
+ WHERE s.source='automated' AND ar.workspace_id=qali.current_workspace() AND ar.project_id = @project_id AND ar.run_id=s.id
+ WINDOW test_key AS (PARTITION BY ar.case_id, CASE WHEN ar.case_id IS NULL THEN ar.name END)
+ ) ranked WHERE ranked.position=1
+ ) current_results GROUP BY current_results.status
+) g ON true
+ORDER BY s.created_at DESC,s.id DESC;

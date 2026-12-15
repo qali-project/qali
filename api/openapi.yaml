@@ -2709,6 +2709,105 @@ paths:
             },
         },
     }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/reports:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listReports",
+          "tags": ["projects"],
+          "parameters":
+            [
+              {
+                "name": "source",
+                "in": "query",
+                "schema": { "type": "string" },
+              },
+              {
+                "name": "state",
+                "in": "query",
+                "schema": { "type": "string" },
+              },
+              {
+                "name": "limit",
+                "in": "query",
+                "schema": { "type": "integer" },
+              },
+              {
+                "name": "cursor",
+                "in": "query",
+                "schema": { "type": "string" },
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Newest runs first.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/ReportPage" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/reports.csv:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "exportReports",
+          "tags": ["projects"],
+          "parameters":
+            [
+              {
+                "name": "source",
+                "in": "query",
+                "schema": { "type": "string" },
+              },
+              {
+                "name": "state",
+                "in": "query",
+                "schema": { "type": "string" },
+              },
+              {
+                "name": "limit",
+                "in": "query",
+                "schema": { "type": "integer" },
+              },
+              {
+                "name": "cursor",
+                "in": "query",
+                "schema": { "type": "string" },
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "One filtered page, newest runs first.",
+                  "headers":
+                    { "X-Next-Cursor": { "schema": { "type": "string" } } },
+                  "content": { "text/csv": { "schema": { "type": "string" } } },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
   /api/v1/workspaces/{workspaceId}/projects/{projectId}/automation-runs:
     {
       "parameters":
@@ -3385,6 +3484,69 @@ components:
             "failureKind": { "type": "string" },
             "hasArtifact": { "type": "boolean" },
             "createdAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    RunReport:
+      {
+        "type": "object",
+        "description": "Current results per run. Progress and passRate are rounded basis points or null. Elapsed time requires a recorded completion. Defects include all attempts.",
+        "required":
+          [
+            "id",
+            "name",
+            "createdAt",
+            "source",
+            "state",
+            "elapsedMs",
+            "progress",
+            "passRate",
+            "total",
+            "passed",
+            "failed",
+            "blocked",
+            "skipped",
+            "untested",
+            "durationMs",
+            "retryCount",
+            "defects",
+            "manual",
+            "automated",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "name": { "type": "string" },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "source": { "type": "string" },
+            "state": { "type": "string" },
+            "elapsedMs": { "type": "integer", "nullable": true },
+            "progress": { "type": "integer", "nullable": true },
+            "passRate": { "type": "integer", "nullable": true },
+            "total": { "type": "integer" },
+            "passed": { "type": "integer" },
+            "failed": { "type": "integer" },
+            "blocked": { "type": "integer" },
+            "skipped": { "type": "integer" },
+            "untested": { "type": "integer" },
+            "durationMs": { "type": "integer" },
+            "retryCount": { "type": "integer" },
+            "defects": { "type": "integer" },
+            "manual": { "type": "integer" },
+            "automated": { "type": "integer" },
+          },
+      }
+    ReportPage:
+      {
+        "type": "object",
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/RunReport" },
+              },
+            "nextCursor": { "type": "string", "nullable": true },
           },
       }
     AutomationRunPage:

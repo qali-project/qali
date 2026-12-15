@@ -87,6 +87,7 @@ type RevisionAssets interface {
 }
 type Repository interface {
 	AutomationRepository
+	ReportRows(context.Context, db.Querier, uuid.UUID, ReportQuery) ([]ReportRow, error)
 	PlanningRepository
 	Suite(context.Context, db.Querier, uuid.UUID, uuid.UUID) (Suite, error)
 	Suites(context.Context, db.Querier, uuid.UUID, bool, PositionKey, int) ([]Suite, error)

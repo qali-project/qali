@@ -20,6 +20,7 @@ type Template struct {
 }
 
 type Run struct {
+	CompletedAt     *time.Time `json:"-"`
 	ID              uuid.UUID  `json:"id"`
 	Name            string     `json:"name"`
 	Mode            string     `json:"mode"`
