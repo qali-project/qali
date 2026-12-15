@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/qali-project/qali/internal/identity/app"
 	"github.com/qali-project/qali/internal/identity/domain"
@@ -53,7 +54,18 @@ func isSafe(method string) bool {
 // unsafe methods. Unknown routes require an active session.
 func (h *Handler) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		policy := routePolicy[httpserver.Route(r)]
+		route := httpserver.Route(r)
+		machine := isAutomationRoute(route)
+		if len(r.Header.Values("Authorization")) > 0 {
+			if !machine || len(r.Header.Values("Authorization")) != 1 || len(r.CookiesNamed(CookieName)) > 0 || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer qali_ci_") {
+				httpserver.WriteProblem(w, r, http.StatusUnauthorized, "unauthenticated")
+				return
+			}
+			// The CI adapter verifies the bearer and rechecks scope in the write transaction.
+			next.ServeHTTP(w, r)
+			return
+		}
+		policy := routePolicy[route]
 		if policy.Public {
 			next.ServeHTTP(w, r)
 			return
@@ -79,6 +91,10 @@ func (h *Handler) Authenticate(next http.Handler) http.Handler {
 		}
 		if !slices.Contains(states, string(cur.View.State)) {
 			httpserver.WriteProblem(w, r, http.StatusForbidden, "mfa_required")
+			return
+		}
+		if machine {
+			httpserver.WriteProblem(w, r, http.StatusUnauthorized, "unauthenticated")
 			return
 		}
 		if !isSafe(r.Method) && !h.svc.CheckCSRF(cur, r.Header.Get("X-CSRF-Token")) {
@@ -355,4 +371,17 @@ func (h *Handler) RedeemPasswordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func isAutomationRoute(route string) bool {
+	switch route {
+	case "POST /api/v1/automation/runs",
+		"POST /api/v1/automation/runs/{runId}/results",
+		"POST /api/v1/automation/runs/{runId}/heartbeat",
+		"POST /api/v1/automation/runs/{runId}/complete",
+		"PUT /api/v1/automation/results/{resultId}/artifact":
+		return true
+	default:
+		return false
+	}
 }

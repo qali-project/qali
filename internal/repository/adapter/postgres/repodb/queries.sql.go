@@ -12,6 +12,85 @@ import (
 	"github.com/google/uuid"
 )
 
+const addAutomationResult = `-- name: AddAutomationResult :exec
+INSERT INTO qali.automation_results(workspace_id,project_id,run_id,id,seq,name,status,duration_ms,failure_kind,case_id,version,created_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+`
+
+type AddAutomationResultParams struct {
+	ProjectID   uuid.UUID
+	RunID       uuid.UUID
+	ID          uuid.UUID
+	Seq         int32
+	Name        string
+	Status      string
+	DurationMs  int64
+	FailureKind string
+	CaseID      *uuid.UUID
+	Version     *int32
+	At          time.Time
+}
+
+func (q *Queries) AddAutomationResult(ctx context.Context, arg AddAutomationResultParams) error {
+	_, err := q.db.Exec(ctx, addAutomationResult,
+		arg.ProjectID,
+		arg.RunID,
+		arg.ID,
+		arg.Seq,
+		arg.Name,
+		arg.Status,
+		arg.DurationMs,
+		arg.FailureKind,
+		arg.CaseID,
+		arg.Version,
+		arg.At,
+	)
+	return err
+}
+
+const addCI = `-- name: AddCI :exec
+INSERT INTO qali.ci_credentials(workspace_id,project_id,id,holder,name,scopes,lookup_id,verifier,key_version,created_at,expires_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+`
+
+type AddCIParams struct {
+	ProjectID  uuid.UUID
+	ID         uuid.UUID
+	Holder     uuid.UUID
+	Name       string
+	Scopes     []string
+	LookupID   string
+	Verifier   []byte
+	KeyVersion int32
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+}
+
+func (q *Queries) AddCI(ctx context.Context, arg AddCIParams) error {
+	_, err := q.db.Exec(ctx, addCI,
+		arg.ProjectID,
+		arg.ID,
+		arg.Holder,
+		arg.Name,
+		arg.Scopes,
+		arg.LookupID,
+		arg.Verifier,
+		arg.KeyVersion,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const addCIRoute = `-- name: AddCIRoute :exec
+INSERT INTO qali.ci_routes(workspace_id,lookup_id) VALUES(qali.current_workspace(),$1)
+`
+
+func (q *Queries) AddCIRoute(ctx context.Context, lookupID string) error {
+	_, err := q.db.Exec(ctx, addCIRoute, lookupID)
+	return err
+}
+
 const assignRunCase = `-- name: AssignRunCase :execrows
 UPDATE qali.run_cases SET assignee_id=$1
 WHERE workspace_id=qali.current_workspace() AND project_id=$2
@@ -92,6 +171,171 @@ func (q *Queries) AttemptTarget(ctx context.Context, arg AttemptTargetParams) (Q
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const automationResultRun = `-- name: AutomationResultRun :one
+SELECT run_id FROM qali.automation_results WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND id = $2
+`
+
+type AutomationResultRunParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) AutomationResultRun(ctx context.Context, arg AutomationResultRunParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, automationResultRun, arg.ProjectID, arg.ID)
+	var run_id uuid.UUID
+	err := row.Scan(&run_id)
+	return run_id, err
+}
+
+const automationResults = `-- name: AutomationResults :many
+SELECT r.id, r.workspace_id, r.project_id, r.run_id, r.seq, r.case_id, r.version, r.name, r.status, r.failure_kind, r.duration_ms, r.created_at,EXISTS(SELECT 1 FROM qali.automation_artifacts a
+ WHERE (a.workspace_id,a.project_id,a.result_id)=(r.workspace_id,r.project_id,r.id)) AS has_artifact
+FROM qali.automation_results r WHERE r.workspace_id=qali.current_workspace() AND r.project_id = $1 AND r.run_id = $2
+AND r.id > $3 ORDER BY r.id LIMIT $4
+`
+
+type AutomationResultsParams struct {
+	ProjectID uuid.UUID
+	RunID     uuid.UUID
+	After     uuid.UUID
+	RowLimit  int32
+}
+
+type AutomationResultsRow struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	RunID       uuid.UUID
+	Seq         int32
+	CaseID      *uuid.UUID
+	Version     *int32
+	Name        string
+	Status      string
+	FailureKind string
+	DurationMs  int64
+	CreatedAt   time.Time
+	HasArtifact bool
+}
+
+func (q *Queries) AutomationResults(ctx context.Context, arg AutomationResultsParams) ([]AutomationResultsRow, error) {
+	rows, err := q.db.Query(ctx, automationResults,
+		arg.ProjectID,
+		arg.RunID,
+		arg.After,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AutomationResultsRow
+	for rows.Next() {
+		var i AutomationResultsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.RunID,
+			&i.Seq,
+			&i.CaseID,
+			&i.Version,
+			&i.Name,
+			&i.Status,
+			&i.FailureKind,
+			&i.DurationMs,
+			&i.CreatedAt,
+			&i.HasArtifact,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const automationRun = `-- name: AutomationRun :one
+SELECT id, workspace_id, project_id, credential_id, name, created_at, heartbeat_at, completed_at, result_count, unmatched FROM qali.automation_runs WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND id = $2
+`
+
+type AutomationRunParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) AutomationRun(ctx context.Context, arg AutomationRunParams) (QaliAutomationRun, error) {
+	row := q.db.QueryRow(ctx, automationRun, arg.ProjectID, arg.ID)
+	var i QaliAutomationRun
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.CredentialID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.HeartbeatAt,
+		&i.CompletedAt,
+		&i.ResultCount,
+		&i.Unmatched,
+	)
+	return i, err
+}
+
+const automationRuns = `-- name: AutomationRuns :many
+SELECT id, workspace_id, project_id, credential_id, name, created_at, heartbeat_at, completed_at, result_count, unmatched FROM qali.automation_runs WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND id > $2
+ORDER BY id LIMIT $3
+`
+
+type AutomationRunsParams struct {
+	ProjectID uuid.UUID
+	After     uuid.UUID
+	RowLimit  int32
+}
+
+func (q *Queries) AutomationRuns(ctx context.Context, arg AutomationRunsParams) ([]QaliAutomationRun, error) {
+	rows, err := q.db.Query(ctx, automationRuns, arg.ProjectID, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QaliAutomationRun
+	for rows.Next() {
+		var i QaliAutomationRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.CredentialID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.HeartbeatAt,
+			&i.CompletedAt,
+			&i.ResultCount,
+			&i.Unmatched,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cIWorkspace = `-- name: CIWorkspace :one
+SELECT workspace_id FROM qali.ci_routes WHERE lookup_id = $1
+`
+
+func (q *Queries) CIWorkspace(ctx context.Context, lookupID string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, cIWorkspace, lookupID)
+	var workspace_id uuid.UUID
+	err := row.Scan(&workspace_id)
+	return workspace_id, err
 }
 
 const cases = `-- name: Cases :many
@@ -291,6 +535,28 @@ func (q *Queries) CurrentSelection(ctx context.Context, arg CurrentSelectionPara
 	return items, nil
 }
 
+const expireCI = `-- name: ExpireCI :exec
+UPDATE qali.ci_credentials SET verifier=NULL
+WHERE workspace_id=qali.current_workspace() AND expires_at <= $1 AND verifier IS NOT NULL
+`
+
+func (q *Queries) ExpireCI(ctx context.Context, at time.Time) error {
+	_, err := q.db.Exec(ctx, expireCI, at)
+	return err
+}
+
+const expireCIReplay = `-- name: ExpireCIReplay :execrows
+DELETE FROM qali.automation_replays WHERE workspace_id=qali.current_workspace() AND expires_at <= $1
+`
+
+func (q *Queries) ExpireCIReplay(ctx context.Context, at time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, expireCIReplay, at)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const expireReplayKeys = `-- name: ExpireReplayKeys :execrows
 DELETE FROM qali.result_replay_keys WHERE workspace_id=qali.current_workspace() AND expires_at<=$1
 `
@@ -301,6 +567,36 @@ func (q *Queries) ExpireReplayKeys(ctx context.Context, cutoff time.Time) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const findCIReplay = `-- name: FindCIReplay :one
+SELECT fingerprint,response FROM qali.automation_replays
+WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND credential_id = $2
+ AND operation = $3 AND key_hash = $4
+`
+
+type FindCIReplayParams struct {
+	ProjectID    uuid.UUID
+	CredentialID uuid.UUID
+	Operation    string
+	KeyHash      []byte
+}
+
+type FindCIReplayRow struct {
+	Fingerprint []byte
+	Response    []byte
+}
+
+func (q *Queries) FindCIReplay(ctx context.Context, arg FindCIReplayParams) (FindCIReplayRow, error) {
+	row := q.db.QueryRow(ctx, findCIReplay,
+		arg.ProjectID,
+		arg.CredentialID,
+		arg.Operation,
+		arg.KeyHash,
+	)
+	var i FindCIReplayRow
+	err := row.Scan(&i.Fingerprint, &i.Response)
+	return i, err
 }
 
 const getCase = `-- name: GetCase :one
@@ -381,6 +677,30 @@ func (q *Queries) InsertAttempt(ctx context.Context, arg InsertAttemptParams) er
 		arg.Steps,
 		arg.CreatedBy,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertAutomationRun = `-- name: InsertAutomationRun :exec
+INSERT INTO qali.automation_runs(workspace_id,project_id,id,credential_id,name,created_at,heartbeat_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4,$5,$5)
+`
+
+type InsertAutomationRunParams struct {
+	ProjectID    uuid.UUID
+	ID           uuid.UUID
+	CredentialID uuid.UUID
+	Name         string
+	At           time.Time
+}
+
+func (q *Queries) InsertAutomationRun(ctx context.Context, arg InsertAutomationRunParams) error {
+	_, err := q.db.Exec(ctx, insertAutomationRun,
+		arg.ProjectID,
+		arg.ID,
+		arg.CredentialID,
+		arg.Name,
+		arg.At,
 	)
 	return err
 }
@@ -586,6 +906,75 @@ func (q *Queries) InsertTemplate(ctx context.Context, arg InsertTemplateParams) 
 	return i, err
 }
 
+const listCI = `-- name: ListCI :many
+SELECT id, workspace_id, project_id, holder, name, scopes, lookup_id, verifier, key_version, created_at, expires_at, last_used_at, revoked_at FROM qali.ci_credentials WHERE workspace_id=qali.current_workspace() AND project_id = $1
+AND revoked_at IS NULL AND expires_at > $2 ORDER BY created_at DESC LIMIT 100
+`
+
+type ListCIParams struct {
+	ProjectID uuid.UUID
+	At        time.Time
+}
+
+func (q *Queries) ListCI(ctx context.Context, arg ListCIParams) ([]QaliCiCredential, error) {
+	rows, err := q.db.Query(ctx, listCI, arg.ProjectID, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QaliCiCredential
+	for rows.Next() {
+		var i QaliCiCredential
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.Holder,
+			&i.Name,
+			&i.Scopes,
+			&i.LookupID,
+			&i.Verifier,
+			&i.KeyVersion,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupCI = `-- name: LookupCI :one
+SELECT id, workspace_id, project_id, holder, name, scopes, lookup_id, verifier, key_version, created_at, expires_at, last_used_at, revoked_at FROM qali.ci_credentials WHERE workspace_id=qali.current_workspace() AND lookup_id = $1
+`
+
+func (q *Queries) LookupCI(ctx context.Context, lookupID string) (QaliCiCredential, error) {
+	row := q.db.QueryRow(ctx, lookupCI, lookupID)
+	var i QaliCiCredential
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.Holder,
+		&i.Name,
+		&i.Scopes,
+		&i.LookupID,
+		&i.Verifier,
+		&i.KeyVersion,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const nextNumber = `-- name: NextNumber :one
 INSERT INTO qali.repository_counters (workspace_id, project_id, last_number)
 VALUES (qali.current_workspace(), $1, 1)
@@ -748,6 +1137,38 @@ func (q *Queries) Revisions(ctx context.Context, arg RevisionsParams) ([]QaliCas
 		return nil, err
 	}
 	return items, nil
+}
+
+const revokeCI = `-- name: RevokeCI :one
+UPDATE qali.ci_credentials SET revoked_at = $1::timestamptz,verifier=NULL
+WHERE workspace_id=qali.current_workspace() AND project_id = $2 AND id = $3 AND revoked_at IS NULL RETURNING id, workspace_id, project_id, holder, name, scopes, lookup_id, verifier, key_version, created_at, expires_at, last_used_at, revoked_at
+`
+
+type RevokeCIParams struct {
+	At        time.Time
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) RevokeCI(ctx context.Context, arg RevokeCIParams) (QaliCiCredential, error) {
+	row := q.db.QueryRow(ctx, revokeCI, arg.At, arg.ProjectID, arg.ID)
+	var i QaliCiCredential
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.Holder,
+		&i.Name,
+		&i.Scopes,
+		&i.LookupID,
+		&i.Verifier,
+		&i.KeyVersion,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
 }
 
 const runSnapshot = `-- name: RunSnapshot :many
@@ -1016,6 +1437,43 @@ func (q *Queries) SaveTemplate(ctx context.Context, arg SaveTemplateParams) (Qal
 	return i, err
 }
 
+const setCILookup = `-- name: SetCILookup :exec
+SELECT set_config('qali.ci_lookup',$1::text,true)
+`
+
+func (q *Queries) SetCILookup(ctx context.Context, lookupID string) error {
+	_, err := q.db.Exec(ctx, setCILookup, lookupID)
+	return err
+}
+
+const storeCIReplay = `-- name: StoreCIReplay :exec
+INSERT INTO qali.automation_replays(workspace_id,project_id,credential_id,operation,key_hash,fingerprint,response,expires_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4,$5,$6,$7)
+`
+
+type StoreCIReplayParams struct {
+	ProjectID    uuid.UUID
+	CredentialID uuid.UUID
+	Operation    string
+	KeyHash      []byte
+	Fingerprint  []byte
+	Response     []byte
+	ExpiresAt    time.Time
+}
+
+func (q *Queries) StoreCIReplay(ctx context.Context, arg StoreCIReplayParams) error {
+	_, err := q.db.Exec(ctx, storeCIReplay,
+		arg.ProjectID,
+		arg.CredentialID,
+		arg.Operation,
+		arg.KeyHash,
+		arg.Fingerprint,
+		arg.Response,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const suite = `-- name: Suite :one
 SELECT id, workspace_id, project_id, parent_id, name, position, version, created_by, created_at, updated_at, deleted_at FROM qali.suites
 WHERE workspace_id = qali.current_workspace() AND project_id = $1 AND id = $2
@@ -1216,4 +1674,46 @@ func (q *Queries) Templates(ctx context.Context, arg TemplatesParams) ([]QaliRun
 		return nil, err
 	}
 	return items, nil
+}
+
+const touchCI = `-- name: TouchCI :exec
+UPDATE qali.ci_credentials SET last_used_at = $1::timestamptz
+WHERE workspace_id=qali.current_workspace() AND project_id = $2 AND id = $3
+`
+
+type TouchCIParams struct {
+	At        time.Time
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) TouchCI(ctx context.Context, arg TouchCIParams) error {
+	_, err := q.db.Exec(ctx, touchCI, arg.At, arg.ProjectID, arg.ID)
+	return err
+}
+
+const updateAutomationRun = `-- name: UpdateAutomationRun :exec
+UPDATE qali.automation_runs SET heartbeat_at = $1,completed_at = $2,result_count = $3,unmatched = $4
+WHERE workspace_id=qali.current_workspace() AND project_id = $5 AND id = $6
+`
+
+type UpdateAutomationRunParams struct {
+	HeartbeatAt time.Time
+	CompletedAt *time.Time
+	ResultCount int32
+	Unmatched   int32
+	ProjectID   uuid.UUID
+	ID          uuid.UUID
+}
+
+func (q *Queries) UpdateAutomationRun(ctx context.Context, arg UpdateAutomationRunParams) error {
+	_, err := q.db.Exec(ctx, updateAutomationRun,
+		arg.HeartbeatAt,
+		arg.CompletedAt,
+		arg.ResultCount,
+		arg.Unmatched,
+		arg.ProjectID,
+		arg.ID,
+	)
+	return err
 }

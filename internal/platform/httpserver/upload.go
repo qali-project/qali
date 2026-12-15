@@ -28,6 +28,10 @@ func LimitBodyWithUploads(next http.Handler, normal, upload int64) http.Handler 
 				}
 			}
 		}
+		if r.Method == http.MethodPut && len(parts) == 6 && parts[0] == "api" && parts[1] == "v1" && parts[2] == "automation" && parts[3] == "results" && parts[5] == "artifact" {
+			_, err := uuid.Parse(parts[4])
+			binary = err == nil
+		}
 		if binary {
 			uploadHandler.ServeHTTP(w, r)
 		} else {

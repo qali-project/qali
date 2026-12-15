@@ -105,3 +105,11 @@ func (Repository) Evidence(ctx context.Context, tx db.Querier, p, id uuid.UUID) 
 func (Repository) LinkEvidence(ctx context.Context, tx db.Querier, p, id, oid uuid.UUID) error {
 	return db.MapError(q(tx).LinkEvidence(ctx, attachmentdb.LinkEvidenceParams{ProjectID: p, AttemptID: id, ObjectID: oid}))
 }
+
+func (Repository) Artifact(ctx context.Context, tx db.Querier, p, id uuid.UUID) (app.Object, error) {
+	r, err := q(tx).Artifact(ctx, attachmentdb.ArtifactParams{ProjectID: p, ResultID: id})
+	return object(r), db.MapError(err)
+}
+func (Repository) AttachArtifact(ctx context.Context, tx db.Querier, p, id, oid uuid.UUID) error {
+	return db.MapError(q(tx).AttachArtifact(ctx, attachmentdb.AttachArtifactParams{ProjectID: p, ResultID: id, ObjectID: oid}))
+}

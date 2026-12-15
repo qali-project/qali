@@ -1,5 +1,7 @@
 import { Runner } from "./Runner";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePages } from "./usePages";
+import { AutomationPanel } from "./AutomationPanel";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { problemCode } from "../../api/client";
 import { FormError } from "../../components/TextField";
@@ -15,44 +17,6 @@ type Person = Models["RunAssignee"];
 const base = "/api/v1/workspaces/{workspaceId}/projects/{projectId}" as const;
 const runsPath = `${base}/runs` as const;
 const detailPath = `${runsPath}/{runId}` as const;
-
-function usePages<T>(
-  path: RepositoryPath,
-  key: string,
-  load: (cursor?: string) => Promise<{ data?: { items: T[]; nextCursor: string | null } }>,
-  enabled = true,
-) {
-  const query = useInfiniteQuery({
-    queryKey: ["planning", path, key],
-    enabled,
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last: { items: T[]; nextCursor: string | null }) =>
-      last.nextCursor ?? undefined,
-    queryFn: async ({ pageParam }) => {
-      const { data } = await load(pageParam);
-      if (!data) throw new Error("List unavailable");
-      return data;
-    },
-  });
-  return {
-    items: query.data?.pages.flatMap((p) => p.items) ?? [],
-    status: !enabled ? null : query.isPending ? (
-      <p role="status">Loading {key}…</p>
-    ) : query.isError ? (
-      <p role="alert">
-        Could not load {key}. <button onClick={() => void query.refetch()}>Retry</button>
-      </p>
-    ) : query.hasNextPage ? (
-      <button
-        className="secondary"
-        disabled={query.isFetchingNextPage}
-        onClick={() => void query.fetchNextPage()}
-      >
-        More {key}
-      </button>
-    ) : null,
-  };
-}
 
 function message(error: unknown) {
   switch (problemCode(error)) {
@@ -248,6 +212,7 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
   return (
     <section className="panel run-panel" aria-label="Test runs">
       <h3>Test runs</h3>
+      <AutomationPanel path={path} project={project} />
       <FormError message={error} />
       <fieldset disabled={busy}>
         <legend>Plans and environments</legend>

@@ -59,6 +59,52 @@ type QaliAuditEvent struct {
 	Hash        []byte
 }
 
+type QaliAutomationArtifact struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ResultID    uuid.UUID
+	ObjectID    uuid.UUID
+}
+
+type QaliAutomationReplay struct {
+	WorkspaceID  uuid.UUID
+	ProjectID    uuid.UUID
+	CredentialID uuid.UUID
+	Operation    string
+	KeyHash      []byte
+	Fingerprint  []byte
+	Response     []byte
+	ExpiresAt    time.Time
+}
+
+type QaliAutomationResult struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	RunID       uuid.UUID
+	Seq         int32
+	CaseID      *uuid.UUID
+	Version     *int32
+	Name        string
+	Status      string
+	FailureKind string
+	DurationMs  int64
+	CreatedAt   time.Time
+}
+
+type QaliAutomationRun struct {
+	ID           uuid.UUID
+	WorkspaceID  uuid.UUID
+	ProjectID    uuid.UUID
+	CredentialID uuid.UUID
+	Name         string
+	CreatedAt    time.Time
+	HeartbeatAt  time.Time
+	CompletedAt  *time.Time
+	ResultCount  int32
+	Unmatched    int32
+}
+
 type QaliCaseRevision struct {
 	ID             uuid.UUID
 	WorkspaceID    uuid.UUID
@@ -81,6 +127,27 @@ type QaliCaseRevisionAttachment struct {
 	CaseID      uuid.UUID
 	Version     int32
 	ObjectID    uuid.UUID
+}
+
+type QaliCiCredential struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	Holder      uuid.UUID
+	Name        string
+	Scopes      []string
+	LookupID    string
+	Verifier    []byte
+	KeyVersion  int32
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
+}
+
+type QaliCiRoute struct {
+	LookupID    string
+	WorkspaceID uuid.UUID
 }
 
 type QaliDefect struct {

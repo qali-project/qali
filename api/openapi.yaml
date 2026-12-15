@@ -11,7 +11,7 @@ info:
 servers:
   - url: /
 # Every operation requires an active session unless it declares
-# `security: []`. Operations usable before MFA completes list the allowed
+# public access or CI bearer authentication. Operations usable before MFA completes list the allowed
 # session states in x-qali-session-states (ADR-0012). Unsafe requests with a
 # session also need the X-CSRF-Token header.
 security:
@@ -2594,8 +2594,503 @@ paths:
             },
         },
     }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/ci-credentials:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listCiCredentials",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        { "schema": { "$ref": "#/components/schemas/CiList" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "issueCiCredential",
+          "tags": ["projects"],
+          "description": "Requires recent MFA. Token shown once. Default lifetime 90 days. Default scopes runs:create, results:submit, artifacts:upload, runs:complete. Maximum 100 active credentials.",
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    { "schema": { "$ref": "#/components/schemas/CiInput" } },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/CiGrant" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/ci-credentials/{credentialId}/rotate:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "credentialId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "rotateCiCredential",
+          "tags": ["projects"],
+          "description": "Revoke and replace atomically, preserving scopes and lifetime.",
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema": { "$ref": "#/components/schemas/CiGrant" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/ci-credentials/{credentialId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "credentialId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "delete":
+        {
+          "operationId": "revokeCiCredential",
+          "tags": ["projects"],
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/automation-runs:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listAutomationRuns",
+          "tags": ["projects"],
+          "parameters":
+            [
+              {
+                "name": "limit",
+                "in": "query",
+                "schema": { "type": "integer" },
+              },
+              {
+                "name": "cursor",
+                "in": "query",
+                "schema": { "type": "string" },
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            {
+                              "$ref": "#/components/schemas/AutomationRunPage",
+                            },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/automation-runs/{runId}/results:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "listAutomationResults",
+          "tags": ["projects"],
+          "description": "Unmatched results have null caseId and version. Sequence determines execution order.",
+          "parameters":
+            [
+              {
+                "name": "limit",
+                "in": "query",
+                "schema": { "type": "integer" },
+              },
+              {
+                "name": "cursor",
+                "in": "query",
+                "schema": { "type": "string" },
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            {
+                              "$ref": "#/components/schemas/AutomationResultPage",
+                            },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/automation-results/{resultId}/artifact:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "resultId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "get":
+        {
+          "operationId": "downloadArtifact",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/octet-stream":
+                        { "schema": { "type": "string", "format": "binary" } },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/automation/runs:
+    {
+      "post":
+        {
+          "operationId": "startAutomation",
+          "tags": ["projects"],
+          "description": "Requires runs:create. Reuse a run by repeating the key and payload within 24 hours. Different requests with that key conflict.",
+          "parameters":
+            [
+              {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": true,
+                "schema": { "type": "string", "pattern": "^[!-~]{1,255}$" },
+              },
+            ],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        { "$ref": "#/components/schemas/AutomationStart" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "201":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/AutomationRun" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "security": [{ "ciBearer": [] }],
+        },
+    }
+  /api/v1/automation/runs/{runId}/results:
+    {
+      "parameters":
+        [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "submitAutomation",
+          "tags": ["projects"],
+          "description": "Requires results:submit. Up to 100 results per request and 10000 per run. Valid entries commit together. Semantic errors return zero-based rejected indices. Supports passed, failed, error, blocked and skipped. Missing or unavailable project case IDs stay unmatched. Reuse the same key and input for 24 hours to retry.",
+          "parameters":
+            [
+              {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": true,
+                "schema": { "type": "string", "pattern": "^[!-~]{1,255}$" },
+              },
+            ],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        { "$ref": "#/components/schemas/AutomationBatch" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            {
+                              "$ref": "#/components/schemas/AutomationSummary",
+                            },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "security": [{ "ciBearer": [] }],
+        },
+    }
+  /api/v1/automation/runs/{runId}/heartbeat:
+    {
+      "parameters":
+        [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "heartbeatAutomation",
+          "tags": ["projects"],
+          "description": "Requires results:submit.",
+          "parameters":
+            [
+              {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": true,
+                "schema": { "type": "string", "pattern": "^[!-~]{1,255}$" },
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/AutomationRun" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "security": [{ "ciBearer": [] }],
+        },
+    }
+  /api/v1/automation/runs/{runId}/complete:
+    {
+      "parameters":
+        [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "completeAutomation",
+          "tags": ["projects"],
+          "description": "Requires runs:complete. Completion is terminal.",
+          "parameters":
+            [
+              {
+                "name": "Idempotency-Key",
+                "in": "header",
+                "required": true,
+                "schema": { "type": "string", "pattern": "^[!-~]{1,255}$" },
+              },
+            ],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/AutomationRun" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "security": [{ "ciBearer": [] }],
+        },
+    }
+  /api/v1/automation/results/{resultId}/artifact:
+    {
+      "parameters":
+        [
+          {
+            "name": "resultId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "put":
+        {
+          "operationId": "uploadArtifact",
+          "tags": ["projects"],
+          "description": "Requires artifacts:upload. One immutable artifact per result. Repeat with identical bytes, type and filename to retry. Uses the attachment allowlist, file limit and quota.",
+          "parameters":
+            [
+              {
+                "name": "filename",
+                "in": "query",
+                "required": true,
+                "schema": { "type": "string" },
+              },
+              {
+                "name": "mediaType",
+                "in": "query",
+                "required": true,
+                "schema": { "type": "string" },
+              },
+            ],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/octet-stream":
+                    { "schema": { "type": "string", "format": "binary" } },
+                },
+            },
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/Attachment" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+          "security": [{ "ciBearer": [] }],
+        },
+    }
 components:
   securitySchemes:
+    ciBearer: { type: http, scheme: bearer, bearerFormat: qali_ci_ }
     sessionCookie:
       type: apiKey
       in: cookie
@@ -2662,6 +3157,260 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    CiInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties":
+          {
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "scopes":
+              {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1,
+                "maxItems": 4,
+                "uniqueItems": true,
+              },
+            "days":
+              {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 1,
+                "maximum": 365,
+              },
+          },
+      }
+    CiCredential:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "name",
+            "scopes",
+            "createdAt",
+            "expiresAt",
+            "lastUsedAt",
+            "holder",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "scopes": { "type": "array", "items": { "type": "string" } },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "expiresAt": { "type": "string", "format": "date-time" },
+            "lastUsedAt": { "type": ["string", "null"], "format": "date-time" },
+            "holder": { "type": "string", "format": "uuid" },
+          },
+      }
+    CiGrant:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["credential", "token"],
+        "properties":
+          {
+            "credential": { "$ref": "#/components/schemas/CiCredential" },
+            "token": { "type": "string" },
+          },
+      }
+    CiList:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/CiCredential" },
+              },
+          },
+      }
+    AutomationStart:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties":
+          { "name": { "type": "string", "minLength": 1, "maxLength": 200 } },
+      }
+    AutomationRun:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "id",
+            "name",
+            "createdAt",
+            "heartbeatAt",
+            "completedAt",
+            "resultCount",
+            "unmatched",
+          ],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "createdAt": { "type": "string", "format": "date-time" },
+            "heartbeatAt": { "type": "string", "format": "date-time" },
+            "completedAt":
+              { "type": ["string", "null"], "format": "date-time" },
+            "resultCount": { "type": "integer", "format": "int32" },
+            "unmatched": { "type": "integer", "format": "int32" },
+          },
+      }
+    AutomationInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status", "durationMs"],
+        "properties":
+          {
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "status": { "type": "string" },
+            "durationMs":
+              {
+                "type": "integer",
+                "format": "int64",
+                "x-go-type": "*int64",
+                "minimum": 0,
+                "maximum": 900719925474,
+              },
+            "caseId": { "type": "string", "format": "uuid" },
+          },
+      }
+    AutomationBatch:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["results"],
+        "properties":
+          {
+            "results":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AutomationInput" },
+                "minItems": 1,
+                "maxItems": 100,
+              },
+          },
+      }
+    AutomationReceipt:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["index", "id", "matched"],
+        "properties":
+          {
+            "index": { "type": "integer", "format": "int32" },
+            "id": { "type": "string", "format": "uuid" },
+            "matched": { "type": "boolean" },
+          },
+      }
+    AutomationRejection:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["index", "code"],
+        "properties":
+          {
+            "index": { "type": "integer", "format": "int32" },
+            "code": { "type": "string" },
+          },
+      }
+    AutomationSummary:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["accepted", "rejected"],
+        "properties":
+          {
+            "accepted":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AutomationReceipt" },
+              },
+            "rejected":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AutomationRejection" },
+              },
+          },
+      }
+    AutomationResult:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required":
+          [
+            "name",
+            "status",
+            "durationMs",
+            "id",
+            "sequence",
+            "caseId",
+            "version",
+            "failureKind",
+            "hasArtifact",
+            "createdAt",
+          ],
+        "properties":
+          {
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "status": { "type": "string" },
+            "durationMs":
+              {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0,
+                "maximum": 900719925474,
+              },
+            "id": { "type": "string", "format": "uuid" },
+            "sequence": { "type": "integer", "format": "int32" },
+            "caseId": { "type": ["string", "null"], "format": "uuid" },
+            "version": { "type": ["integer", "null"], "format": "int32" },
+            "failureKind": { "type": "string" },
+            "hasArtifact": { "type": "boolean" },
+            "createdAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    AutomationRunPage:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AutomationRun" },
+              },
+            "nextCursor": { "type": ["string", "null"] },
+          },
+      }
+    AutomationResultPage:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties":
+          {
+            "items":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/AutomationResult" },
+              },
+            "nextCursor": { "type": ["string", "null"] },
+          },
+      }
     PlanInput:
       {
         "type": "object",

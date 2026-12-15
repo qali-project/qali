@@ -85,11 +85,19 @@ func NewHandler(opts Options) http.Handler {
 
 	r := chi.NewRouter()
 	r.Use(captureRoute)
+	// Generated handlers bind headers and query parameters before invoking
+	// their middlewares. Apply the same access policy on binding failures.
+	var invalid http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		WriteProblem(w, r, http.StatusBadRequest, "invalid_parameter")
+	})
+	for _, mw := range opts.APIMiddlewares {
+		invalid = mw(invalid)
+	}
 	openapi.HandlerWithOptions(api{ServerInterface: opts.API, ready: opts.Ready, logger: opts.Logger}, openapi.ChiServerOptions{
 		BaseRouter:  r,
 		Middlewares: opts.APIMiddlewares,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
-			WriteProblem(w, r, http.StatusBadRequest, "invalid_parameter")
+			invalid.ServeHTTP(w, r)
 		},
 	})
 	r.NotFound(spa(opts.UI))

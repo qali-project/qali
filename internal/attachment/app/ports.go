@@ -34,6 +34,8 @@ type Object struct {
 	Key       crypto.Sealed `json:"-"`
 }
 type Repository interface {
+	Artifact(context.Context, db.Querier, uuid.UUID, uuid.UUID) (Object, error)
+	AttachArtifact(context.Context, db.Querier, uuid.UUID, uuid.UUID, uuid.UUID) error
 	Evidence(context.Context, db.Querier, uuid.UUID, uuid.UUID) ([]Object, error)
 	LinkEvidence(context.Context, db.Querier, uuid.UUID, uuid.UUID, uuid.UUID) error
 	ReserveQuota(context.Context, db.Querier, int64, int64) error

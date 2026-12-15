@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	identity "github.com/qali-project/qali/internal/identity/app"
+	"github.com/qali-project/qali/internal/platform/crypto"
 	"github.com/qali-project/qali/internal/platform/db"
 	"github.com/qali-project/qali/internal/platform/httpserver"
 	"github.com/qali-project/qali/internal/platform/httpserver/openapi"
@@ -66,6 +67,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code = httpserver.StatusClientClosedRequest, "request_canceled"
 	case errors.Is(err, app.ErrNotFound), errors.Is(err, workspace.ErrNotFound), errors.Is(err, db.ErrNotFound):
 		status, code = http.StatusNotFound, "not_found"
+	case errors.Is(err, crypto.ErrInvalidToken):
+		status, code = http.StatusUnauthorized, "unauthenticated"
+	case errors.Is(err, workspace.ErrRecentMFARequired):
+		status, code = http.StatusForbidden, "recent_mfa_required"
 	case errors.Is(err, app.ErrForbidden), errors.Is(err, workspace.ErrForbidden):
 		status, code = http.StatusForbidden, "forbidden"
 	case errors.Is(err, domain.ErrIfMatchRequired):

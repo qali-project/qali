@@ -237,6 +237,12 @@ func run(ctx context.Context, logger *slog.Logger, src config.Source) error {
 		logger.Warn("starting while not ready", "reason", err.Error())
 	}
 	worker := jobs.NewWorker(store, jobs.NewQueue(clock.System{}, uuid.NewV7), jobs.WorkerOptions{Logger: logger})
+	worker.Handle("ci.cleanup", func(ctx context.Context, job jobs.Job) error {
+		if job.WorkspaceID == nil {
+			return errors.New("ci: missing cleanup scope")
+		}
+		return d.repository.CleanupCI(ctx, *job.WorkspaceID)
+	})
 	worker.Handle("results.expire_keys", func(ctx context.Context, job jobs.Job) error {
 		if job.WorkspaceID == nil {
 			return errors.New("results: missing cleanup scope")

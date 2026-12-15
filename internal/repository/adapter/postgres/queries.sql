@@ -178,3 +178,75 @@ VALUES(qali.current_workspace(),@project_id,@attempt_id,@id,@title,'open',@creat
 -- name: ChangeDefect :one
 UPDATE qali.defects SET state = @state,version=version+1 WHERE workspace_id=qali.current_workspace()
  AND project_id = @project_id AND attempt_id = @attempt_id AND version = @version RETURNING *;
+
+-- name: SetCILookup :exec
+SELECT set_config('qali.ci_lookup',sqlc.arg(lookup_id)::text,true);
+
+-- name: CIWorkspace :one
+SELECT workspace_id FROM qali.ci_routes WHERE lookup_id = @lookup_id;
+
+-- name: AddCIRoute :exec
+INSERT INTO qali.ci_routes(workspace_id,lookup_id) VALUES(qali.current_workspace(),@lookup_id);
+
+-- name: AddCI :exec
+INSERT INTO qali.ci_credentials(workspace_id,project_id,id,holder,name,scopes,lookup_id,verifier,key_version,created_at,expires_at)
+VALUES(qali.current_workspace(),@project_id,@id,@holder,@name,@scopes,@lookup_id,@verifier,@key_version,@created_at,@expires_at);
+
+-- name: LookupCI :one
+SELECT * FROM qali.ci_credentials WHERE workspace_id=qali.current_workspace() AND lookup_id = @lookup_id;
+
+-- name: ListCI :many
+SELECT * FROM qali.ci_credentials WHERE workspace_id=qali.current_workspace() AND project_id = @project_id
+AND revoked_at IS NULL AND expires_at > @at ORDER BY created_at DESC LIMIT 100;
+
+-- name: RevokeCI :one
+UPDATE qali.ci_credentials SET revoked_at = @at::timestamptz,verifier=NULL
+WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id AND revoked_at IS NULL RETURNING *;
+
+-- name: TouchCI :exec
+UPDATE qali.ci_credentials SET last_used_at = @at::timestamptz
+WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id;
+
+-- name: ExpireCI :exec
+UPDATE qali.ci_credentials SET verifier=NULL
+WHERE workspace_id=qali.current_workspace() AND expires_at <= @at AND verifier IS NOT NULL;
+
+-- name: InsertAutomationRun :exec
+INSERT INTO qali.automation_runs(workspace_id,project_id,id,credential_id,name,created_at,heartbeat_at)
+VALUES(qali.current_workspace(),@project_id,@id,@credential_id,@name,@at,@at);
+
+-- name: AutomationRun :one
+SELECT * FROM qali.automation_runs WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id;
+
+-- name: AutomationRuns :many
+SELECT * FROM qali.automation_runs WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id > @after
+ORDER BY id LIMIT @row_limit;
+
+-- name: UpdateAutomationRun :exec
+UPDATE qali.automation_runs SET heartbeat_at = @heartbeat_at,completed_at = sqlc.narg(completed_at),result_count = @result_count,unmatched = @unmatched
+WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id;
+
+-- name: AddAutomationResult :exec
+INSERT INTO qali.automation_results(workspace_id,project_id,run_id,id,seq,name,status,duration_ms,failure_kind,case_id,version,created_at)
+VALUES(qali.current_workspace(),@project_id,@run_id,@id,@seq,@name,@status,@duration_ms,@failure_kind,sqlc.narg(case_id),sqlc.narg(version),@at);
+
+-- name: AutomationResults :many
+SELECT r.*,EXISTS(SELECT 1 FROM qali.automation_artifacts a
+ WHERE (a.workspace_id,a.project_id,a.result_id)=(r.workspace_id,r.project_id,r.id)) AS has_artifact
+FROM qali.automation_results r WHERE r.workspace_id=qali.current_workspace() AND r.project_id = @project_id AND r.run_id = @run_id
+AND r.id > @after ORDER BY r.id LIMIT @row_limit;
+
+-- name: AutomationResultRun :one
+SELECT run_id FROM qali.automation_results WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id;
+
+-- name: FindCIReplay :one
+SELECT fingerprint,response FROM qali.automation_replays
+WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND credential_id = @credential_id
+ AND operation = @operation AND key_hash = @key_hash;
+
+-- name: StoreCIReplay :exec
+INSERT INTO qali.automation_replays(workspace_id,project_id,credential_id,operation,key_hash,fingerprint,response,expires_at)
+VALUES(qali.current_workspace(),@project_id,@credential_id,@operation,@key_hash,@fingerprint,@response,@expires_at);
+
+-- name: ExpireCIReplay :execrows
+DELETE FROM qali.automation_replays WHERE workspace_id=qali.current_workspace() AND expires_at <= @at;

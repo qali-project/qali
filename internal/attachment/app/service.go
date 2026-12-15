@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +27,9 @@ import (
 )
 
 type Cases interface {
+	AuthenticateCI(context.Context, secret.Value, identity.RequestMeta) (repository.CIPrincipal, error)
+	ArtifactWrite(context.Context, db.Querier, repository.CIPrincipal, uuid.UUID, bool) error
+	ArtifactRead(context.Context, db.Querier, workspace.Caller, uuid.UUID, uuid.UUID) error
 	EvidenceAccess(context.Context, db.Querier, workspace.Caller, uuid.UUID, uuid.UUID, bool, bool) error
 	AssetContext(context.Context, db.Querier, workspace.Caller, uuid.UUID, uuid.UUID, bool) (repository.AssetAccess, error)
 	AppendAssetRevision(context.Context, *db.WriteTx, workspace.Caller, uuid.UUID, uuid.UUID, *int32) (repository.Case, error)
@@ -60,6 +65,7 @@ func New(cfg Config) *Service {
 }
 
 type Upload struct {
+	ci              *repository.CIPrincipal
 	Name, MediaType string
 	Evidence        bool
 	Size            int64
@@ -105,10 +111,25 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 		return Created{}, domain.ErrCapacity
 	}
 	sc, err := requestScope(ws, c, m)
+	if in.ci != nil {
+		sc, err = in.ci.Scope()
+	}
 	if err != nil {
 		return Created{}, err
 	}
+	var existing Object
 	err = s.cfg.Store.Read(ctx, sc, func(ctx context.Context, q db.Querier) error {
+		if in.ci != nil {
+			if e := s.cfg.Cases.ArtifactWrite(ctx, q, *in.ci, id, false); e != nil {
+				return e
+			}
+			var e error
+			existing, e = s.cfg.Repo.Artifact(ctx, q, p, id)
+			if errors.Is(e, db.ErrNotFound) {
+				return nil
+			}
+			return e
+		}
 		if in.Evidence {
 			return s.cfg.Cases.EvidenceAccess(ctx, q, c, p, id, true, false)
 		}
@@ -126,6 +147,16 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 	}
 	if in.Size <= 0 || in.Size > s.cfg.MaxFileBytes || in.Size > crypto.MaxStreamBytes {
 		return Created{}, domain.ErrSize
+	}
+	if existing.ID != uuid.Nil {
+		if existing.Size != in.Size || existing.Name != in.Name || existing.MediaType != in.MediaType {
+			return Created{}, repository.ErrState
+		}
+		hash := sha256.New()
+		if n, e := io.Copy(hash, io.LimitReader(in.Body, in.Size+1)); e != nil || n != in.Size || existing.Checksum != hex.EncodeToString(hash.Sum(nil)) {
+			return Created{}, repository.ErrState
+		}
+		return Created{Attachment: existing}, nil
 	}
 	prefix := make([]byte, min(in.Size, 512))
 	if _, err := io.ReadFull(in.Body, prefix); err != nil {
@@ -205,6 +236,28 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 		if stored.State != "pending" || !s.cfg.Clock.Now().Before(stored.CreatedAt.Add(domain.OrphanTTL)) {
 			return repository.ErrState
 		}
+		if in.ci != nil {
+			prev, e := s.cfg.Repo.Artifact(ctx, tx, p, id)
+			if e == nil {
+				if prev.Checksum != object.Checksum || prev.Name != object.Name || prev.MediaType != object.MediaType {
+					return repository.ErrState
+				}
+				out.Attachment = prev
+				return tx.Audit(ctx, audit.Entry{Action: "artifact.replay", TargetType: "attachment", TargetID: prev.ID.String(), Outcome: audit.Success})
+			}
+			if !errors.Is(e, db.ErrNotFound) {
+				return e
+			}
+			if e := s.cfg.Repo.MarkReady(ctx, tx, oid, object.Checksum); e != nil {
+				return e
+			}
+			if e := s.cfg.Repo.AttachArtifact(ctx, tx, p, id, oid); e != nil {
+				return e
+			}
+			object.State = "ready"
+			out.Attachment = object
+			return tx.Audit(ctx, audit.Entry{Action: "artifact.upload", TargetType: "attachment", TargetID: oid.String(), Outcome: audit.Success, Metadata: map[string]any{"bytes": in.Size}})
+		}
 		if in.Evidence {
 			if e := s.cfg.Repo.MarkReady(ctx, tx, oid, object.Checksum); e != nil {
 				return e
@@ -233,7 +286,7 @@ func (s *Service) Upload(ctx context.Context, c workspace.Caller, ws, p, id uuid
 	if err != nil {
 		return Created{}, err
 	}
-	published = true
+	published = out.Attachment.ID == oid
 	return out, nil
 }
 
@@ -268,12 +321,12 @@ func (s *Service) List(ctx context.Context, c workspace.Caller, ws, p, id uuid.U
 	return out, err
 }
 func (s *Service) Download(ctx context.Context, c workspace.Caller, ws, p, id, oid uuid.UUID, version *int32, m identity.RequestMeta) (Object, Content, error) {
-	return s.download(ctx, c, ws, p, id, oid, version, m, false)
+	return s.download(ctx, c, ws, p, id, oid, version, m, "case")
 }
 func (s *Service) DownloadEvidence(ctx context.Context, c workspace.Caller, ws, p, id, oid uuid.UUID, m identity.RequestMeta) (Object, Content, error) {
-	return s.download(ctx, c, ws, p, id, oid, nil, m, true)
+	return s.download(ctx, c, ws, p, id, oid, nil, m, "evidence")
 }
-func (s *Service) download(ctx context.Context, c workspace.Caller, ws, p, id, oid uuid.UUID, version *int32, m identity.RequestMeta, evidence bool) (Object, Content, error) {
+func (s *Service) download(ctx context.Context, c workspace.Caller, ws, p, id, oid uuid.UUID, version *int32, m identity.RequestMeta, kind string) (Object, Content, error) {
 	sc, err := requestScope(ws, c, m)
 	if err != nil {
 		return Object{}, nil, err
@@ -281,7 +334,17 @@ func (s *Service) download(ctx context.Context, c workspace.Caller, ws, p, id, o
 	var object Object
 	var key secret.Value
 	err = s.cfg.Store.Read(ctx, sc, func(ctx context.Context, q db.Querier) error {
-		if evidence {
+		if kind == "artifact" {
+			if err := s.cfg.Cases.ArtifactRead(ctx, q, c, p, id); err != nil {
+				return err
+			}
+			var e error
+			object, e = s.cfg.Repo.Artifact(ctx, q, p, id)
+			if e != nil {
+				return missing(e)
+			}
+			oid = object.ID
+		} else if kind == "evidence" {
 			rows, e := s.evidence(ctx, q, c, p, id)
 			if e != nil {
 				return e
@@ -397,6 +460,9 @@ func (s *Service) cleanup(ctx context.Context, ws, id uuid.UUID, abort bool) err
 }
 
 func (s *Service) checkUpload(ctx context.Context, tx *db.WriteTx, c workspace.Caller, p, id uuid.UUID, in Upload) error {
+	if in.ci != nil {
+		return s.cfg.Cases.ArtifactWrite(ctx, tx, *in.ci, id, true)
+	}
 	var links []Object
 	var err error
 	if in.Evidence {
@@ -441,4 +507,19 @@ func (s *Service) ListEvidence(ctx context.Context, c workspace.Caller, ws, p, i
 		return e
 	})
 	return rows, err
+}
+
+func (s *Service) UploadArtifact(ctx context.Context, raw secret.Value, id uuid.UUID, in Upload, m identity.RequestMeta) (Created, error) {
+	ci, err := s.cfg.Cases.AuthenticateCI(ctx, raw, m)
+	if err != nil {
+		return Created{}, err
+	}
+	if strings.Contains(in.Name, "qali_ci_") {
+		return Created{}, domain.ErrInput
+	}
+	in.ci = &ci
+	return s.Upload(ctx, workspace.Caller{UserID: ci.Holder()}, ci.Workspace(), ci.Project(), id, in, m)
+}
+func (s *Service) DownloadArtifact(ctx context.Context, c workspace.Caller, ws, p, id uuid.UUID, m identity.RequestMeta) (Object, Content, error) {
+	return s.download(ctx, c, ws, p, id, uuid.Nil, nil, m, "artifact")
 }

@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/qali-project/qali/internal/platform/crypto"
 	"github.com/qali-project/qali/internal/platform/httpserver"
 	"github.com/qali-project/qali/internal/platform/httpserver/openapi"
+	"github.com/qali-project/qali/internal/platform/secret"
 	repository "github.com/qali-project/qali/internal/repository/app"
 	caseDomain "github.com/qali-project/qali/internal/repository/domain"
 	workspace "github.com/qali-project/qali/internal/workspace/app"
@@ -51,6 +53,8 @@ func match(raw *string) *int32 {
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	status, code := http.StatusInternalServerError, "internal_error"
 	switch {
+	case errors.Is(err, crypto.ErrInvalidToken):
+		status, code = http.StatusUnauthorized, "unauthenticated"
 	case errors.Is(err, context.Canceled):
 		status, code = httpserver.StatusClientClosedRequest, "request_canceled"
 	case errors.Is(err, repository.ErrNotFound), errors.Is(err, workspace.ErrNotFound):
@@ -106,12 +110,22 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, ws, p, id uuid.
 	}
 	in.Size = r.ContentLength
 	in.Body = r.Body
-	out, err := h.svc.Upload(r.Context(), caller(r), ws, p, id, in, meta(r))
+	var out app.Created
+	if r.Method == http.MethodPut {
+		raw := secret.New([]byte(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")))
+		out, err = h.svc.UploadArtifact(r.Context(), raw, id, in, meta(r))
+	} else {
+		out, err = h.svc.Upload(r.Context(), caller(r), ws, p, id, in, meta(r))
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodPut {
+		httpserver.WriteJSON(w, http.StatusOK, out.Attachment)
+		return
+	}
 	if in.Evidence {
 		httpserver.WriteJSON(w, http.StatusCreated, out.Attachment)
 		return
@@ -170,4 +184,16 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request, object app.Obje
 		h.logger.Warn("attachment stream interrupted", "request_id", httpserver.RequestID(r.Context()), "cause", err)
 		panic(http.ErrAbortHandler)
 	}
+}
+
+func (h *Handler) UploadArtifact(w http.ResponseWriter, r *http.Request, id uuid.UUID, params openapi.UploadArtifactParams) {
+	h.upload(w, r, uuid.Nil, uuid.Nil, id, app.Upload{Name: params.Filename, MediaType: params.MediaType})
+}
+func (h *Handler) DownloadArtifact(w http.ResponseWriter, r *http.Request, ws, p, id uuid.UUID) {
+	object, content, err := h.svc.DownloadArtifact(r.Context(), caller(r), ws, p, id, meta(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.stream(w, r, object, content)
 }

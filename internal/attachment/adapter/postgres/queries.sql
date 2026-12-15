@@ -35,7 +35,8 @@ DELETE FROM qali.attachment_objects WHERE workspace_id=qali.current_workspace() 
 
 -- name: Referenced :one
 SELECT EXISTS(SELECT 1 FROM qali.case_revision_attachments a WHERE a.workspace_id=qali.current_workspace() AND a.object_id=sqlc.arg(id)
- UNION ALL SELECT 1 FROM qali.result_evidence b WHERE b.workspace_id=qali.current_workspace() AND b.object_id=sqlc.arg(id));
+ UNION ALL SELECT 1 FROM qali.result_evidence b WHERE b.workspace_id=qali.current_workspace() AND b.object_id=sqlc.arg(id)
+ UNION ALL SELECT 1 FROM qali.automation_artifacts c WHERE c.workspace_id=qali.current_workspace() AND c.object_id=sqlc.arg(id));
 
 -- name: List :many
 SELECT o.* FROM qali.case_revision_attachments l
@@ -70,3 +71,11 @@ ORDER BY o.id LIMIT 201;
 -- name: LinkEvidence :exec
 INSERT INTO qali.result_evidence(workspace_id,project_id,attempt_id,object_id)
 VALUES(qali.current_workspace(),@project_id,@attempt_id,@object_id);
+
+-- name: Artifact :one
+SELECT o.* FROM qali.automation_artifacts a JOIN qali.attachment_objects o ON (o.workspace_id,o.id)=(a.workspace_id,a.object_id)
+WHERE a.workspace_id=qali.current_workspace() AND a.project_id = @project_id AND a.result_id = @result_id AND o.state='ready';
+
+-- name: AttachArtifact :exec
+INSERT INTO qali.automation_artifacts(workspace_id,project_id,result_id,object_id)
+VALUES(qali.current_workspace(),@project_id,@result_id,@object_id);

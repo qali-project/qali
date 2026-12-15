@@ -12,6 +12,52 @@ import (
 	"github.com/google/uuid"
 )
 
+const artifact = `-- name: Artifact :one
+SELECT o.id, o.workspace_id, o.name, o.media_type, o.size_bytes, o.checksum, o.state, o.dek_id, o.key_nonce, o.key_ciphertext, o.created_by, o.created_at FROM qali.automation_artifacts a JOIN qali.attachment_objects o ON (o.workspace_id,o.id)=(a.workspace_id,a.object_id)
+WHERE a.workspace_id=qali.current_workspace() AND a.project_id = $1 AND a.result_id = $2 AND o.state='ready'
+`
+
+type ArtifactParams struct {
+	ProjectID uuid.UUID
+	ResultID  uuid.UUID
+}
+
+func (q *Queries) Artifact(ctx context.Context, arg ArtifactParams) (QaliAttachmentObject, error) {
+	row := q.db.QueryRow(ctx, artifact, arg.ProjectID, arg.ResultID)
+	var i QaliAttachmentObject
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.MediaType,
+		&i.SizeBytes,
+		&i.Checksum,
+		&i.State,
+		&i.DekID,
+		&i.KeyNonce,
+		&i.KeyCiphertext,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const attachArtifact = `-- name: AttachArtifact :exec
+INSERT INTO qali.automation_artifacts(workspace_id,project_id,result_id,object_id)
+VALUES(qali.current_workspace(),$1,$2,$3)
+`
+
+type AttachArtifactParams struct {
+	ProjectID uuid.UUID
+	ResultID  uuid.UUID
+	ObjectID  uuid.UUID
+}
+
+func (q *Queries) AttachArtifact(ctx context.Context, arg AttachArtifactParams) error {
+	_, err := q.db.Exec(ctx, attachArtifact, arg.ProjectID, arg.ResultID, arg.ObjectID)
+	return err
+}
+
 const copy = `-- name: Copy :exec
 INSERT INTO qali.case_revision_attachments(workspace_id,project_id,case_id,version,object_id)
 SELECT l.workspace_id,l.project_id,l.case_id,$1::integer,l.object_id FROM qali.case_revision_attachments l
@@ -332,7 +378,8 @@ func (q *Queries) Object(ctx context.Context, id uuid.UUID) (QaliAttachmentObjec
 
 const referenced = `-- name: Referenced :one
 SELECT EXISTS(SELECT 1 FROM qali.case_revision_attachments a WHERE a.workspace_id=qali.current_workspace() AND a.object_id=$1
- UNION ALL SELECT 1 FROM qali.result_evidence b WHERE b.workspace_id=qali.current_workspace() AND b.object_id=$1)
+ UNION ALL SELECT 1 FROM qali.result_evidence b WHERE b.workspace_id=qali.current_workspace() AND b.object_id=$1
+ UNION ALL SELECT 1 FROM qali.automation_artifacts c WHERE c.workspace_id=qali.current_workspace() AND c.object_id=$1)
 `
 
 func (q *Queries) Referenced(ctx context.Context, id uuid.UUID) (bool, error) {

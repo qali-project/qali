@@ -45,6 +45,21 @@ test("project, nested suite, case editing, immutable history, search and restore
   await expect(page.getByText("WEB-1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Plans and runs" }).click();
   const runs = page.getByRole("region", { name: "Test runs" });
+  await runs.getByRole("button", { name: "Automation", exact: true }).click();
+  await runs.getByLabel("Credential name").fill("Nightly");
+  await runs.getByRole("button", { name: "Issue CI token" }).press("Enter");
+  const issued = runs.getByLabel("One-time CI token");
+  await expect(issued).toHaveValue(/^qali_ci_[a-z2-7]{16}_[A-Za-z0-9_-]{43}$/);
+  await runs.getByRole("button", { name: "Hide token" }).press("Enter");
+  await expect(issued).toHaveCount(0);
+  await runs.getByRole("button", { name: "Rotate Nightly" }).press("Enter");
+  await runs.getByRole("button", { name: "Confirm rotation" }).press("Enter");
+  await expect(issued).toBeVisible();
+  await runs.getByRole("button", { name: "Hide token" }).press("Enter");
+  await runs.getByRole("button", { name: "Revoke Nightly" }).press("Enter");
+  await runs.getByRole("button", { name: "Confirm revocation" }).press("Enter");
+  await expect(runs.getByText("No active CI credentials.")).toBeVisible();
+  await runs.getByRole("button", { name: "Automation", exact: true }).click();
   await runs.getByLabel("Select WEB-1 Login succeeds").check();
   await runs.getByLabel("Plan name").fill("Login checks");
   await runs.getByRole("button", { name: "Save plan" }).click();
@@ -153,6 +168,10 @@ test("project, nested suite, case editing, immutable history, search and restore
   }
   await runner.getByRole("button", { name: "Plans and runs" }).press("Enter");
   const panel = runner.getByRole("region", { name: "Test runs" });
+  await panel.getByRole("button", { name: "Automation", exact: true }).press("Enter");
+  await expect(panel.getByText("No automation runs yet.")).toBeVisible();
+  await expect(panel.getByLabel("Credential name")).toHaveCount(0);
+  await panel.getByRole("button", { name: "Automation", exact: true }).press("Enter");
   for (const n of [1, 2, 3]) await panel.getByLabel("Select MAN-" + n).press("Space");
   const activate = async (name: string) => {
     const action = panel.getByRole("button", { name, exact: true });
