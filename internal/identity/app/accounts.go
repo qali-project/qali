@@ -81,7 +81,7 @@ func (s *Service) CreateAccount(ctx context.Context, tx *db.WriteTx, a NewAccoun
 		}
 		return Grant{}, err
 	}
-	return s.issueSession(ctx, tx, a.user, domain.StateAfterPassword(requiresMFA, false), "password", nil, m)
+	return s.issueSession(ctx, tx, a.user, domain.InitialSessionState(requiresMFA, false), "password", nil, m)
 }
 
 // Profile is what other modules may show about a user.

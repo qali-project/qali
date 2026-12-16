@@ -75,7 +75,7 @@ func (s *Service) Login(ctx context.Context, rawEmail string, password secret.Va
 	if err != nil {
 		return Grant{}, err
 	}
-	state := domain.StateAfterPassword(privileged, u.TOTPConfirmedAt != nil)
+	state := domain.InitialSessionState(privileged, u.TOTPConfirmedAt != nil)
 
 	var newHash string
 	if rehash {
