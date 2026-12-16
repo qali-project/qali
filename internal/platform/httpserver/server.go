@@ -38,6 +38,7 @@ type Options struct {
 	TrustedProxies []netip.Prefix
 	Clock          clock.Clock
 	MaxBodyBytes   int64
+	MaxUploadBytes int64
 	RateLimit      RateLimit
 	Logger         *slog.Logger
 	Metrics        metrics.Recorder
@@ -84,18 +85,26 @@ func NewHandler(opts Options) http.Handler {
 
 	r := chi.NewRouter()
 	r.Use(captureRoute)
+	// Generated handlers bind headers and query parameters before invoking
+	// their middlewares. Apply the same access policy on binding failures.
+	var invalid http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		WriteProblem(w, r, http.StatusBadRequest, "invalid_parameter")
+	})
+	for _, mw := range opts.APIMiddlewares {
+		invalid = mw(invalid)
+	}
 	openapi.HandlerWithOptions(api{ServerInterface: opts.API, ready: opts.Ready, logger: opts.Logger}, openapi.ChiServerOptions{
 		BaseRouter:  r,
 		Middlewares: opts.APIMiddlewares,
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
-			WriteProblem(w, r, http.StatusBadRequest, "invalid_parameter")
+			invalid.ServeHTTP(w, r)
 		},
 	})
 	r.NotFound(spa(opts.UI))
 
 	var h http.Handler = r
 	h = checkOrigin(h, opts.PublicURL)
-	h = LimitBody(h, opts.MaxBodyBytes)
+	h = LimitBodyWithUploads(h, opts.MaxBodyBytes, opts.MaxUploadBytes)
 	h = newLimiter(opts.RateLimit, opts.Clock).middleware(h)
 	h = withClientAddr(h, opts.TrustedProxies)
 	h = recoverPanics(h, opts.Logger)
@@ -131,11 +140,11 @@ func (a api) GetReadiness(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		if err := a.ready(ctx); err != nil {
 			a.logger.Warn("not ready", "request_id", RequestID(r.Context()), "reason", err.Error())
-			WriteJSON(w, http.StatusServiceUnavailable, openapi.Readiness{Status: openapi.NotReady})
+			WriteJSON(w, http.StatusServiceUnavailable, openapi.Readiness{Status: openapi.ReadinessStatusNotReady})
 			return
 		}
 	}
-	WriteJSON(w, http.StatusOK, openapi.Readiness{Status: openapi.Ready})
+	WriteJSON(w, http.StatusOK, openapi.Readiness{Status: openapi.ReadinessStatusReady})
 }
 
 func (api) GetLiveness(w http.ResponseWriter, _ *http.Request) {

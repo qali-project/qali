@@ -11,6 +11,35 @@ import (
 	"github.com/google/uuid"
 )
 
+type QaliAttachmentObject struct {
+	ID            uuid.UUID
+	WorkspaceID   uuid.UUID
+	Name          string
+	MediaType     string
+	SizeBytes     int64
+	Checksum      string
+	State         string
+	DekID         string
+	KeyNonce      []byte
+	KeyCiphertext []byte
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+}
+
+type QaliAttachmentQuota struct {
+	WorkspaceID uuid.UUID
+	UsedBytes   int64
+}
+
+type QaliAttachmentWorkspaceKey struct {
+	WorkspaceID uuid.UUID
+	ID          string
+	KekVersion  int32
+	Nonce       []byte
+	Ciphertext  []byte
+	CreatedAt   time.Time
+}
+
 type QaliAuditEvent struct {
 	Seq         int64
 	ID          uuid.UUID
@@ -30,6 +59,123 @@ type QaliAuditEvent struct {
 	Hash        []byte
 }
 
+type QaliAutomationArtifact struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ResultID    uuid.UUID
+	ObjectID    uuid.UUID
+}
+
+type QaliAutomationReplay struct {
+	WorkspaceID  uuid.UUID
+	ProjectID    uuid.UUID
+	CredentialID uuid.UUID
+	Operation    string
+	KeyHash      []byte
+	Fingerprint  []byte
+	Response     []byte
+	ExpiresAt    time.Time
+}
+
+type QaliAutomationResult struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	RunID       uuid.UUID
+	Seq         int32
+	CaseID      *uuid.UUID
+	Version     *int32
+	Name        string
+	Status      string
+	FailureKind string
+	DurationMs  int64
+	CreatedAt   time.Time
+}
+
+type QaliAutomationRun struct {
+	ID           uuid.UUID
+	WorkspaceID  uuid.UUID
+	ProjectID    uuid.UUID
+	CredentialID uuid.UUID
+	Name         string
+	CreatedAt    time.Time
+	HeartbeatAt  time.Time
+	CompletedAt  *time.Time
+	ResultCount  int32
+	Unmatched    int32
+}
+
+type QaliCaseRevision struct {
+	ID             uuid.UUID
+	WorkspaceID    uuid.UUID
+	ProjectID      uuid.UUID
+	CaseID         uuid.UUID
+	Version        int32
+	Content        []byte
+	Title          string
+	Status         string
+	Tags           []string
+	SearchDocument interface{}
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	Change         string
+}
+
+type QaliCaseRevisionAttachment struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	CaseID      uuid.UUID
+	Version     int32
+	ObjectID    uuid.UUID
+}
+
+type QaliCiCredential struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	Holder      uuid.UUID
+	Name        string
+	Scopes      []string
+	LookupID    string
+	Verifier    []byte
+	KeyVersion  int32
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
+}
+
+type QaliCiRoute struct {
+	LookupID    string
+	WorkspaceID uuid.UUID
+}
+
+type QaliDefect struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AttemptID   uuid.UUID
+	Title       string
+	State       string
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+}
+
+type QaliDelivery struct {
+	WorkspaceID    uuid.UUID
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	ID             uuid.UUID
+	Event          string
+	TargetID       uuid.UUID
+	CreatedAt      time.Time
+	State          string
+	Attempts       int32
+	Code           int32
+	Generation     int32
+}
+
 type QaliEncryptionKey struct {
 	ID         string
 	Scope      string
@@ -46,6 +192,14 @@ type QaliInstallation struct {
 	PrimaryWorkspaceID uuid.UUID
 	LocalLoginEnabled  bool
 	LoginPolicyVersion int32
+}
+
+type QaliIntegrationReceipt struct {
+	WorkspaceID    uuid.UUID
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	ID             uuid.UUID
+	ReceivedAt     time.Time
 }
 
 type QaliInvitation struct {
@@ -67,6 +221,15 @@ type QaliInvitation struct {
 type QaliInvitationLookup struct {
 	LookupID    string
 	WorkspaceID uuid.UUID
+}
+
+type QaliJiraLink struct {
+	WorkspaceID    uuid.UUID
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	AttemptID      uuid.UUID
+	IssueKey       string
+	RemoteAt       *time.Time
 }
 
 type QaliJob struct {
@@ -93,6 +256,22 @@ type QaliLoginThrottle struct {
 	Failures      int32
 	NextAllowedAt time.Time
 	UpdatedAt     time.Time
+}
+
+type QaliMcpCredential struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	Holder      uuid.UUID
+	Name        string
+	Scope       string
+	LookupID    string
+	Verifier    []byte
+	KeyVersion  int32
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
 }
 
 type QaliOidcFlow struct {
@@ -151,6 +330,18 @@ type QaliProject struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Version     int32
+	Description string
+	ArchivedAt  *time.Time
+	DeletedAt   *time.Time
+}
+
+type QaliProjectIntegration struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ID          uuid.UUID
+	Kind        string
+	Sealed      []byte
+	Revision    int32
 }
 
 type QaliProjectMember struct {
@@ -171,6 +362,67 @@ type QaliRecoveryCode struct {
 	CreatedAt    time.Time
 	UsedAt       *time.Time
 	SupersededAt *time.Time
+}
+
+type QaliRepositoryCounter struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	LastNumber  int64
+}
+
+type QaliResultAttempt struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	RunID       uuid.UUID
+	CaseID      uuid.UUID
+	Seq         int32
+	Status      string
+	DurationMs  int64
+	Comment     string
+	Steps       []byte
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+}
+
+type QaliResultEvidence struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AttemptID   uuid.UUID
+	ObjectID    uuid.UUID
+}
+
+type QaliResultReplayKey struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	AttemptID   uuid.UUID
+	CreatedBy   uuid.UUID
+	KeyHash     []byte
+	ExpiresAt   time.Time
+}
+
+type QaliRunCase struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	RunID       uuid.UUID
+	CaseID      uuid.UUID
+	Version     int32
+	Position    int32
+	DisplayID   string
+	AssigneeID  *uuid.UUID
+}
+
+type QaliRunTemplate struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	Kind        string
+	Name        string
+	CaseIds     []uuid.UUID
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	DeletedAt   *time.Time
 }
 
 type QaliSession struct {
@@ -201,6 +453,51 @@ type QaliSetupToken struct {
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
 	UsedAt     *time.Time
+}
+
+type QaliSuite struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ParentID    *uuid.UUID
+	Name        string
+	Position    int32
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
+}
+
+type QaliTestCase struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	SuiteID     *uuid.UUID
+	Number      int64
+	Position    int32
+	Version     int32
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
+}
+
+type QaliTestRun struct {
+	ID              uuid.UUID
+	WorkspaceID     uuid.UUID
+	ProjectID       uuid.UUID
+	Name            string
+	Mode            string
+	State           string
+	PlanID          *uuid.UUID
+	EnvironmentID   *uuid.UUID
+	EnvironmentName string
+	Version         int32
+	CreatedBy       uuid.UUID
+	CreatedAt       time.Time
+	DeletedAt       *time.Time
+	CompletedAt     *time.Time
 }
 
 type QaliUser struct {

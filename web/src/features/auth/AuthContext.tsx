@@ -1,5 +1,13 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type { ApiClient, Session } from "../../api/client";
 
@@ -29,8 +37,9 @@ export function AuthProvider({ client, children }: { client: ApiClient; children
   const session = useQuery({
     queryKey: ["session"],
     enabled: setup.data === false,
-    queryFn: async () => {
-      const { data, response } = await client.GET("/api/v1/auth/session");
+    queryFn: async ({ signal }) => {
+      const { data, response } = await client.GET("/api/v1/auth/session", { signal });
+      signal.throwIfAborted();
       if (response.status === 401) {
         client.setCsrfToken(undefined);
         return null;
@@ -43,6 +52,7 @@ export function AuthProvider({ client, children }: { client: ApiClient; children
 
   const signedIn = useCallback(
     (s: Session) => {
+      void queries.cancelQueries({ queryKey: ["session"] });
       client.setCsrfToken(s.csrfToken);
       queries.setQueryData(["setup"], false);
       queries.setQueryData(["session"], s);
@@ -50,6 +60,7 @@ export function AuthProvider({ client, children }: { client: ApiClient; children
     [client, queries],
   );
   const signedOut = useCallback(() => {
+    void queries.cancelQueries({ queryKey: ["session"] });
     client.setCsrfToken(undefined);
     queries.setQueryData(["session"], null);
   }, [client, queries]);
@@ -76,7 +87,20 @@ export function AuthProvider({ client, children }: { client: ApiClient; children
       signedOut,
     ],
   );
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      <PrivateQueries key={value.session?.user.id ?? "anonymous"}>{children}</PrivateQueries>
+    </AuthContext.Provider>
+  );
+}
+
+// Keep setup and session queries outside the account-specific cache.
+function PrivateQueries({ children }: { children: ReactNode }) {
+  const [cache] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  useEffect(() => () => cache.clear(), [cache]);
+  return <QueryClientProvider client={cache}>{children}</QueryClientProvider>;
 }
 
 export function useAuth(): Auth {

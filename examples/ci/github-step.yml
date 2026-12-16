@@ -1,0 +1,7 @@
+name: Publish JUnit results
+if: ${{ !cancelled() }}
+shell: sh
+env:
+  QALI_URL: ${{ vars.QALI_URL }}
+  QALI_TOKEN: ${{ secrets.QALI_TOKEN }}
+run: ./qali-ci -report report.xml -name GitHub -key "github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"

@@ -20,6 +20,7 @@ export function setupToken(info: TestInfo): string {
       QALI_KEK_FILE: `${secrets}/${suite}/kek`,
       QALI_TOKEN_PEPPER_FILE: `${secrets}/${suite}/token_pepper`,
       QALI_PASSWORD_PEPPER_FILE: `${secrets}/${suite}/password_pepper`,
+      QALI_BLOB_DIR: `${secrets}/${suite}/blobs`,
     },
     encoding: "utf8",
   });

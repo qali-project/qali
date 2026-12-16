@@ -3,6 +3,10 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"crypto/sha256"
+	"encoding/pem"
+	"fmt"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -11,6 +15,7 @@ type entry struct {
 	name     string
 	body     string
 	typeflag byte
+	mode     int64
 }
 
 func tarOf(t *testing.T, entries ...entry) *bytes.Buffer {
@@ -19,6 +24,9 @@ func tarOf(t *testing.T, entries ...entry) *bytes.Buffer {
 	tw := tar.NewWriter(&buf)
 	for _, e := range entries {
 		hdr := &tar.Header{Name: e.name, Mode: 0o755, Size: int64(len(e.body)), Typeflag: e.typeflag}
+		if e.mode != 0 {
+			hdr.Mode = e.mode
+		}
 		if e.typeflag == 0 {
 			hdr.Typeflag = tar.TypeReg
 		}
@@ -48,16 +56,49 @@ const (
 	beginECPrivateKey = "-----BEGIN EC " + "PRIVATE KEY-----"
 )
 
-var cleanImage = []entry{
-	{name: "etc/", typeflag: tar.TypeDir},
-	{name: "etc/passwd", body: "root:x:0:0:root:/root:/sbin/nologin\nnonroot:x:65532:65532::/home/nonroot:/sbin/nologin\n"},
-	{name: "etc/ssl/certs/ca-certificates.crt", body: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"},
-	{name: "var/lib/dpkg/status.d/base", body: "Package: base-files\n"},
-	{name: "usr/local/bin/qali", body: "\x7fELF binary"},
+func cleanImage(t *testing.T) []entry {
+	t.Helper()
+	srv := httptest.NewTLSServer(nil)
+	t.Cleanup(srv.Close)
+	root := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	return []entry{
+		{name: "etc/", typeflag: tar.TypeDir},
+		{name: "etc/passwd", body: "root:x:0:0:root:/root:/sbin/nologin\nnonroot:x:65532:65532::/home/nonroot:/sbin/nologin\n"},
+		{name: "etc/ssl/certs/ca-certificates.crt", body: string(root)},
+		{name: "usr/share/doc/qali/CA-NOTICE", body: fmt.Sprintf("MPL-2.0 https://curl.se/ca/cacert-test.pem\nSHA-256: %x", sha256.Sum256(root))},
+		{name: "usr/local/bin/qali", body: "\x7fELF binary"},
+	}
+}
+
+func TestRuntimeRequirements(t *testing.T) {
+	for _, tc := range []struct{ name, file, body string }{
+		{"missing roots", "etc/ssl/certs/ca-certificates.crt", ""},
+		{"broken roots", "etc/ssl/certs/ca-certificates.crt", "invalid"},
+		{"missing notice", "usr/share/doc/qali/CA-NOTICE", ""},
+		{"wrong digest", "usr/share/doc/qali/CA-NOTICE", "MPL-2.0 https://curl.se/ca/cacert-test.pem\nSHA-256: 0000"},
+		{"missing license", "usr/share/doc/qali/CA-NOTICE", "https://curl.se/ca/cacert-test.pem"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var files []entry
+			for _, f := range cleanImage(t) {
+				if f.name == tc.file {
+					if tc.body == "" {
+						continue
+					}
+					f.body = tc.body
+				}
+				files = append(files, f)
+			}
+			got, err := CheckFilesystem(tarOf(t, files...))
+			if err != nil || len(got) != 1 || !strings.Contains(got[0], tc.file) {
+				t.Fatalf("expected finding for %s, got %v, %v", tc.file, got, err)
+			}
+		})
+	}
 }
 
 func TestCleanFilesystemHasNoFindings(t *testing.T) {
-	findings, err := CheckFilesystem(tarOf(t, cleanImage...))
+	findings, err := CheckFilesystem(tarOf(t, cleanImage(t)...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +113,10 @@ func TestForbiddenFilesAreReported(t *testing.T) {
 		entry entry
 		want  string
 	}{
+		{"inaccessible root store", entry{name: "etc/ssl/", typeflag: tar.TypeDir, mode: 0644}, "etc/ssl"},
+		{"inaccessible executable", entry{name: "usr/", typeflag: tar.TypeDir, mode: 0644}, "usr"},
+		{"Debian packages", entry{name: "var/lib/dpkg/status.d/base", body: "Package: base-files\n"}, "var/lib/dpkg"},
+		{"timezone database", entry{name: "usr/share/zoneinfo/UTC", body: "TZif"}, "zoneinfo"},
 		{"shell", entry{name: "bin/sh", body: "x"}, "bin/sh"},
 		{"busybox symlink", entry{name: "bin/ash", body: "/bin/busybox", typeflag: tar.TypeSymlink}, "bin/ash"},
 		{"go compiler", entry{name: "usr/local/go/bin/go", body: "x"}, "usr/local/go/bin/go"},
@@ -93,7 +138,7 @@ func TestForbiddenFilesAreReported(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			findings, err := CheckFilesystem(tarOf(t, append(append([]entry{}, cleanImage...), tc.entry)...))
+			findings, err := CheckFilesystem(tarOf(t, append(append([]entry{}, cleanImage(t)...), tc.entry)...))
 			if err != nil {
 				t.Fatal(err)
 			}

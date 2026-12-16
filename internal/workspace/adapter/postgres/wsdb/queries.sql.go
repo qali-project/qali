@@ -31,6 +31,72 @@ func (q *Queries) AcceptInvitation(ctx context.Context, arg AcceptInvitationPara
 	return result.RowsAffected(), nil
 }
 
+const activeRoles = `-- name: ActiveRoles :many
+SELECT role FROM qali.workspace_members WHERE user_id = $1 AND status = 'active'
+`
+
+// RLS limits this query to the caller's own memberships.
+func (q *Queries) ActiveRoles(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeRoles, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+		items = append(items, role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const assignmentCandidates = `-- name: AssignmentCandidates :many
+SELECT m.user_id,m.role,COALESCE(pm.level,'')::text AS level
+FROM qali.workspace_members m
+LEFT JOIN qali.project_members pm ON pm.workspace_id=m.workspace_id
+ AND pm.project_id=$1 AND pm.user_id=m.user_id
+WHERE m.workspace_id=qali.current_workspace() AND m.status='active' AND m.user_id>$2
+ORDER BY m.user_id LIMIT $3
+`
+
+type AssignmentCandidatesParams struct {
+	ProjectID uuid.UUID
+	After     uuid.UUID
+	RowLimit  int32
+}
+
+type AssignmentCandidatesRow struct {
+	UserID uuid.UUID
+	Role   string
+	Level  string
+}
+
+func (q *Queries) AssignmentCandidates(ctx context.Context, arg AssignmentCandidatesParams) ([]AssignmentCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, assignmentCandidates, arg.ProjectID, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AssignmentCandidatesRow
+	for rows.Next() {
+		var i AssignmentCandidatesRow
+		if err := rows.Scan(&i.UserID, &i.Role, &i.Level); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteProjectMember = `-- name: DeleteProjectMember :execrows
 DELETE FROM qali.project_members
 WHERE project_id = $1 AND user_id = $2 AND version = $3
@@ -155,6 +221,21 @@ func (q *Queries) InsertProjectMember(ctx context.Context, arg InsertProjectMemb
 		arg.Level,
 		arg.At,
 	)
+	return err
+}
+
+const insertWorkspace = `-- name: InsertWorkspace :exec
+INSERT INTO qali.workspaces (id, name, created_at, updated_at)
+VALUES (qali.current_workspace(), $1, $2, $2)
+`
+
+type InsertWorkspaceParams struct {
+	Name string
+	At   time.Time
+}
+
+func (q *Queries) InsertWorkspace(ctx context.Context, arg InsertWorkspaceParams) error {
+	_, err := q.db.Exec(ctx, insertWorkspace, arg.Name, arg.At)
 	return err
 }
 
@@ -436,7 +517,7 @@ func (q *Queries) PendingInvitations(ctx context.Context, arg PendingInvitations
 }
 
 const project = `-- name: Project :one
-SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version,
+SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version, p.description, p.archived_at, p.deleted_at,
        COALESCE(pm.level, '')::text AS level
 FROM qali.projects p
 LEFT JOIN qali.project_members pm ON pm.project_id = p.id AND pm.user_id = $1
@@ -449,14 +530,17 @@ type ProjectParams struct {
 }
 
 type ProjectRow struct {
-	ID         uuid.UUID
-	Code       string
-	Name       string
-	Visibility string
-	CreatedBy  uuid.UUID
-	CreatedAt  time.Time
-	Version    int32
-	Level      string
+	ID          uuid.UUID
+	Code        string
+	Name        string
+	Visibility  string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	Version     int32
+	Description string
+	ArchivedAt  *time.Time
+	DeletedAt   *time.Time
+	Level       string
 }
 
 func (q *Queries) Project(ctx context.Context, arg ProjectParams) (ProjectRow, error) {
@@ -470,6 +554,56 @@ func (q *Queries) Project(ctx context.Context, arg ProjectParams) (ProjectRow, e
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.Version,
+		&i.Description,
+		&i.ArchivedAt,
+		&i.DeletedAt,
+		&i.Level,
+	)
+	return i, err
+}
+
+const projectForUpdate = `-- name: ProjectForUpdate :one
+SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version, p.description, p.archived_at, p.deleted_at,
+       COALESCE(pm.level, '')::text AS level
+FROM qali.projects p
+LEFT JOIN qali.project_members pm ON pm.project_id = p.id AND pm.user_id = $1
+WHERE p.id = $2
+FOR UPDATE OF p
+`
+
+type ProjectForUpdateParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+type ProjectForUpdateRow struct {
+	ID          uuid.UUID
+	Code        string
+	Name        string
+	Visibility  string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	Version     int32
+	Description string
+	ArchivedAt  *time.Time
+	DeletedAt   *time.Time
+	Level       string
+}
+
+func (q *Queries) ProjectForUpdate(ctx context.Context, arg ProjectForUpdateParams) (ProjectForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, projectForUpdate, arg.UserID, arg.ID)
+	var i ProjectForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.Visibility,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.Version,
+		&i.Description,
+		&i.ArchivedAt,
+		&i.DeletedAt,
 		&i.Level,
 	)
 	return i, err
@@ -568,6 +702,38 @@ type RevokePendingInvitationsParams struct {
 
 func (q *Queries) RevokePendingInvitations(ctx context.Context, arg RevokePendingInvitationsParams) error {
 	_, err := q.db.Exec(ctx, revokePendingInvitations, arg.At, arg.Email)
+	return err
+}
+
+const saveProject = `-- name: SaveProject :exec
+UPDATE qali.projects SET code = $1, name = $2, visibility = $3,
+ description = $4, archived_at = $5, deleted_at = $6,
+ version = version + 1, updated_at = $7
+WHERE id = $8 AND workspace_id = qali.current_workspace()
+`
+
+type SaveProjectParams struct {
+	Code        string
+	Name        string
+	Visibility  string
+	Description string
+	ArchivedAt  *time.Time
+	DeletedAt   *time.Time
+	At          time.Time
+	ID          uuid.UUID
+}
+
+func (q *Queries) SaveProject(ctx context.Context, arg SaveProjectParams) error {
+	_, err := q.db.Exec(ctx, saveProject,
+		arg.Code,
+		arg.Name,
+		arg.Visibility,
+		arg.Description,
+		arg.ArchivedAt,
+		arg.DeletedAt,
+		arg.At,
+		arg.ID,
+	)
 	return err
 }
 
@@ -701,38 +867,43 @@ func (q *Queries) UserWorkspaces(ctx context.Context, arg UserWorkspacesParams) 
 }
 
 const visibleProjects = `-- name: VisibleProjects :many
-SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version,
+SELECT p.id, p.code, p.name, p.visibility, p.created_by, p.created_at, p.version, p.description, p.archived_at, p.deleted_at,
        COALESCE(pm.level, '')::text AS level
 FROM qali.projects p
 LEFT JOIN qali.project_members pm ON pm.project_id = p.id AND pm.user_id = $1
-WHERE p.id > $2
-  AND ($3::boolean OR p.visibility = 'public' OR pm.user_id IS NOT NULL)
+WHERE p.id > $2 AND (p.deleted_at IS NOT NULL) = $3::boolean
+  AND ($4::boolean OR p.visibility = 'public' OR pm.user_id IS NOT NULL)
 ORDER BY p.id
-LIMIT $4
+LIMIT $5
 `
 
 type VisibleProjectsParams struct {
 	UserID   uuid.UUID
 	After    uuid.UUID
+	Deleted  bool
 	SeeAll   bool
 	RowLimit int32
 }
 
 type VisibleProjectsRow struct {
-	ID         uuid.UUID
-	Code       string
-	Name       string
-	Visibility string
-	CreatedBy  uuid.UUID
-	CreatedAt  time.Time
-	Version    int32
-	Level      string
+	ID          uuid.UUID
+	Code        string
+	Name        string
+	Visibility  string
+	CreatedBy   uuid.UUID
+	CreatedAt   time.Time
+	Version     int32
+	Description string
+	ArchivedAt  *time.Time
+	DeletedAt   *time.Time
+	Level       string
 }
 
 func (q *Queries) VisibleProjects(ctx context.Context, arg VisibleProjectsParams) ([]VisibleProjectsRow, error) {
 	rows, err := q.db.Query(ctx, visibleProjects,
 		arg.UserID,
 		arg.After,
+		arg.Deleted,
 		arg.SeeAll,
 		arg.RowLimit,
 	)
@@ -751,6 +922,9 @@ func (q *Queries) VisibleProjects(ctx context.Context, arg VisibleProjectsParams
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.Version,
+			&i.Description,
+			&i.ArchivedAt,
+			&i.DeletedAt,
 			&i.Level,
 		); err != nil {
 			return nil, err

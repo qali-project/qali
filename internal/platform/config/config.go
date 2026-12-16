@@ -12,6 +12,8 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/qali-project/qali/internal/platform/secret"
@@ -36,6 +38,9 @@ type Config struct {
 	TokenPepper            secret.Value
 	PasswordPepper         secret.Value
 	OIDCAllowPrivateIssuer bool
+	BlobDir                string
+	AttachmentMaxBytes     int64
+	AttachmentQuotaBytes   int64
 }
 
 // Source abstracts the process environment for deterministic tests.
@@ -90,6 +95,21 @@ func Load(src Source) (Config, error) {
 		l.problem("QALI_OIDC_ALLOW_PRIVATE_ISSUER must be true or false")
 	}
 	cfg.DatabaseURL = l.databaseURL("QALI_DATABASE_URL_FILE")
+	defaultDir := "/var/lib/qali/blobs"
+	if cfg.Environment == Development {
+		defaultDir = "bin/blobs"
+	}
+	blobDir := l.optional("QALI_BLOB_DIR", defaultDir)
+	if explicit, ok := src.Getenv("QALI_BLOB_DIR"); ok && cfg.Environment == Production && !filepath.IsAbs(explicit) {
+		l.problem("QALI_BLOB_DIR must be absolute in production")
+	}
+	var pathErr error
+	cfg.BlobDir, pathErr = filepath.Abs(blobDir)
+	if pathErr != nil || strings.ContainsRune(blobDir, 0) {
+		l.problem("QALI_BLOB_DIR is invalid")
+	}
+	cfg.AttachmentMaxBytes = l.attachmentBytes("QALI_ATTACHMENT_MAX_BYTES", 10<<20, 1, 64<<20)
+	cfg.AttachmentQuotaBytes = l.attachmentBytes("QALI_ATTACHMENT_QUOTA_BYTES", 1<<30, cfg.AttachmentMaxBytes, 1<<40)
 
 	keys := []struct {
 		name string
@@ -120,6 +140,15 @@ func Load(src Source) (Config, error) {
 type loader struct {
 	src      Source
 	problems []string
+}
+
+func (l *loader) attachmentBytes(name string, fallback, minimum, maximum int64) int64 {
+	n, err := strconv.ParseInt(l.optional(name, strconv.FormatInt(fallback, 10)), 10, 64)
+	if err != nil || n < minimum || n > maximum {
+		l.problem("%s must be an integer between %d and %d", name, minimum, maximum)
+		return fallback
+	}
+	return n
 }
 
 func (l *loader) problem(format string, args ...any) {

@@ -90,9 +90,9 @@ func (s *Session) Revoke(now time.Time, reason RevokeReason) {
 	s.RevokeReason = reason
 }
 
-// StateAfterPassword decides the state after a correct password: privileged
-// users must enroll in TOTP; anyone enrolled must pass a challenge.
-func StateAfterPassword(privileged, enrolled bool) SessionState {
+// InitialSessionState selects the MFA step after local or OIDC authentication.
+// Privileged users must enroll in TOTP. Enrolled users must pass a challenge.
+func InitialSessionState(privileged, enrolled bool) SessionState {
 	switch {
 	case enrolled:
 		return StateMFAChallenge

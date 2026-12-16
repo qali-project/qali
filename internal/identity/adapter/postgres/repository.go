@@ -127,19 +127,6 @@ func (Repository) AdvanceTOTPStep(ctx context.Context, tx db.Querier, id uuid.UU
 	return n == 1, mapErr(err)
 }
 
-func (Repository) InsertWorkspace(ctx context.Context, tx db.Querier, id uuid.UUID, name string, at time.Time) error {
-	return mapErr(q(tx).InsertWorkspace(ctx, iddb.InsertWorkspaceParams{ID: id, Name: name, At: at}))
-}
-
-func (Repository) InsertMember(ctx context.Context, tx db.Querier, workspace, user uuid.UUID, role string, at time.Time) error {
-	return mapErr(q(tx).InsertMember(ctx, iddb.InsertMemberParams{WorkspaceID: workspace, UserID: user, Role: role, At: at}))
-}
-
-func (Repository) ActiveRoles(ctx context.Context, tx db.Querier, user uuid.UUID) ([]string, error) {
-	roles, err := q(tx).ActiveRoles(ctx, user)
-	return roles, mapErr(err)
-}
-
 func (Repository) InsertSession(ctx context.Context, tx db.Querier, s app.SessionRecord) error {
 	var ip *netip.Addr
 	if s.SourceIP.IsValid() {

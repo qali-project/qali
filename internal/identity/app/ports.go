@@ -88,9 +88,6 @@ type Repository interface {
 	SetTOTPSecret(ctx context.Context, q db.Querier, id uuid.UUID, dekID string, s crypto.Sealed, at time.Time) error
 	ConfirmTOTP(ctx context.Context, q db.Querier, id uuid.UUID, step int64, at time.Time) (bool, error)
 	AdvanceTOTPStep(ctx context.Context, q db.Querier, id uuid.UUID, step int64) (bool, error)
-	InsertWorkspace(ctx context.Context, q db.Querier, id uuid.UUID, name string, at time.Time) error
-	InsertMember(ctx context.Context, q db.Querier, workspace, user uuid.UUID, role string, at time.Time) error
-	ActiveRoles(ctx context.Context, q db.Querier, user uuid.UUID) ([]string, error)
 	InsertSession(ctx context.Context, q db.Querier, s SessionRecord) error
 	SessionByLookup(ctx context.Context, q db.Querier, lookupID string) (SessionRecord, error)
 	TouchSession(ctx context.Context, q db.Querier, id uuid.UUID, lastSeen, idleExpires time.Time) error
@@ -136,4 +133,10 @@ type ThrottledError struct {
 
 func (e *ThrottledError) Error() string {
 	return fmt.Sprintf("identity: too many attempts; retry after %s", e.RetryAfter)
+}
+
+// WorkspaceAccess participates in the caller's scoped transaction.
+type WorkspaceAccess interface {
+	BootstrapOwner(context.Context, *db.WriteTx, uuid.UUID, string, time.Time) error
+	ActiveRoles(context.Context, db.Querier, uuid.UUID) ([]string, error)
 }

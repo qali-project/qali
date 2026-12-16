@@ -61,7 +61,7 @@ func TestRevokedSessionsFail(t *testing.T) {
 	}
 }
 
-func TestStateAfterPassword(t *testing.T) {
+func TestInitialSessionState(t *testing.T) {
 	cases := []struct {
 		privileged, enrolled bool
 		want                 domain.SessionState
@@ -72,7 +72,7 @@ func TestStateAfterPassword(t *testing.T) {
 		{privileged: true, enrolled: true, want: domain.StateMFAChallenge},
 	}
 	for _, c := range cases {
-		if got := domain.StateAfterPassword(c.privileged, c.enrolled); got != c.want {
+		if got := domain.InitialSessionState(c.privileged, c.enrolled); got != c.want {
 			t.Fatalf("privileged=%v enrolled=%v: %s, want %s", c.privileged, c.enrolled, got, c.want)
 		}
 	}

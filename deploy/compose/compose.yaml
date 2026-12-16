@@ -52,7 +52,12 @@ services:
       QALI_KEK_FILE: /run/secrets/kek
       QALI_TOKEN_PEPPER_FILE: /run/secrets/token_pepper
       QALI_PASSWORD_PEPPER_FILE: /run/secrets/password_pepper
+      QALI_BLOB_DIR: /var/lib/qali/blobs
+      QALI_ATTACHMENT_MAX_BYTES: ${QALI_ATTACHMENT_MAX_BYTES:-10485760}
+      QALI_ATTACHMENT_QUOTA_BYTES: ${QALI_ATTACHMENT_QUOTA_BYTES:-1073741824}
     secrets: [database_url, kek, token_pepper, password_pepper]
+    volumes:
+      - encrypted_blobs:/var/lib/qali/blobs
     networks: [app, data]
     read_only: true
     tmpfs: [/tmp]
@@ -147,6 +152,7 @@ secrets:
     file: ${QALI_SECRETS_DIR:-./secrets}/app_password
 
 volumes:
+  encrypted_blobs: {}
   pgdata: {}
   caddy_data: {}
   caddy_config: {}

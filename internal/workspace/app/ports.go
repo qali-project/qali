@@ -48,6 +48,9 @@ type Project struct {
 	CreatedAt   time.Time
 	Version     int32
 	MemberLevel authz.AccessLevel
+	Description string
+	ArchivedAt  *time.Time
+	DeletedAt   *time.Time
 }
 
 // ProjectMember is a direct project membership.
@@ -61,6 +64,9 @@ type ProjectMember struct {
 // transaction; row-level security confines it to the scope's workspace.
 // Missing rows return db.ErrNotFound; unique violations db.ErrConflict.
 type Repository interface {
+	AssignmentCandidates(context.Context, db.Querier, uuid.UUID, uuid.UUID, int) ([]AssignmentCandidate, error)
+	InsertWorkspace(context.Context, db.Querier, string, time.Time) error
+	ActiveRoles(context.Context, db.Querier, uuid.UUID) ([]string, error)
 	UserWorkspaces(ctx context.Context, q db.Querier, user, after uuid.UUID, limit int) ([]WorkspaceRow, error)
 	Workspace(ctx context.Context, q db.Querier) (WorkspaceRow, error)
 	Membership(ctx context.Context, q db.Querier, user uuid.UUID) (domain.Member, error)
@@ -85,7 +91,9 @@ type Repository interface {
 
 	InsertProject(ctx context.Context, q db.Querier, p Project) error
 	Project(ctx context.Context, q db.Querier, id, user uuid.UUID) (Project, error)
-	VisibleProjects(ctx context.Context, q db.Querier, user uuid.UUID, all bool, after uuid.UUID, limit int) ([]Project, error)
+	ProjectForUpdate(ctx context.Context, q db.Querier, id, user uuid.UUID) (Project, error)
+	SaveProject(ctx context.Context, q db.Querier, p Project, at time.Time) error
+	VisibleProjects(ctx context.Context, q db.Querier, user uuid.UUID, all, deleted bool, after uuid.UUID, limit int) ([]Project, error)
 	ProjectMembers(ctx context.Context, q db.Querier, project, after uuid.UUID, limit int) ([]ProjectMember, error)
 	ProjectMemberForUpdate(ctx context.Context, q db.Querier, project, user uuid.UUID) (ProjectMember, error)
 	InsertProjectMember(ctx context.Context, q db.Querier, project uuid.UUID, m ProjectMember, at time.Time) error

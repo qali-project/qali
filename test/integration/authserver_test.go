@@ -21,6 +21,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/qali-project/qali/internal/assembly"
+	attachmentfs "github.com/qali-project/qali/internal/attachment/adapter/filesystem"
+	attachmenthttp "github.com/qali-project/qali/internal/attachment/adapter/httpapi"
+	attachmentpg "github.com/qali-project/qali/internal/attachment/adapter/postgres"
+	attachmentapp "github.com/qali-project/qali/internal/attachment/app"
 	"github.com/qali-project/qali/internal/identity/adapter/httpapi"
 	"github.com/qali-project/qali/internal/identity/adapter/postgres"
 	"github.com/qali-project/qali/internal/identity/app"
@@ -31,7 +35,11 @@ import (
 	"github.com/qali-project/qali/internal/platform/db"
 	"github.com/qali-project/qali/internal/platform/httpserver"
 	"github.com/qali-project/qali/internal/platform/httpserver/openapi"
+	"github.com/qali-project/qali/internal/platform/jobs"
 	"github.com/qali-project/qali/internal/platform/secret"
+	repositoryhttp "github.com/qali-project/qali/internal/repository/adapter/httpapi"
+	repositorypg "github.com/qali-project/qali/internal/repository/adapter/postgres"
+	repositoryapp "github.com/qali-project/qali/internal/repository/app"
 	workspacehttp "github.com/qali-project/qali/internal/workspace/adapter/httpapi"
 	workspacepg "github.com/qali-project/qali/internal/workspace/adapter/postgres"
 	workspaceapp "github.com/qali-project/qali/internal/workspace/app"
@@ -42,6 +50,10 @@ const ownerPassword = "correct horse battery staple"
 // authServer is the real router with the identity module over a real
 // database. Clients are cookie-jar HTTP clients, as a browser would be.
 type authServer struct {
+	repository  *repositoryapp.Service
+	attachments *attachmentapp.Service
+	blobDir     string
+
 	t      *testing.T
 	db     testDatabase
 	store  *db.Store
@@ -79,23 +91,35 @@ func key32(t *testing.T) secret.Value {
 }
 
 func newAuthServer(t *testing.T, options ...func(*app.Config)) *authServer {
+	return newAuthServerWithAttachments(t, nil, options...)
+}
+func newAuthServerWithAttachments(t *testing.T, attachmentOptions func(*attachmentapp.Config), options ...func(*app.Config)) *authServer {
+	return newProviderServer(t, nil, attachmentOptions, options...)
+}
+func newProviderServer(t *testing.T, provider repositoryapp.Provider, attachmentOptions func(*attachmentapp.Config), options ...func(*app.Config)) *authServer {
 	t.Helper()
-	d := migratedDatabase(t)
+	return openFixture(t, migratedDatabase(t), t.TempDir(), fixtureKeys{key32(t), key32(t), key32(t)}, provider, attachmentOptions, options...)
+}
+
+type fixtureKeys struct{ kek, token, password secret.Value }
+
+func openFixture(t *testing.T, d testDatabase, blobDir string, keys fixtureKeys, provider repositoryapp.Provider, attachmentOptions func(*attachmentapp.Config), options ...func(*app.Config)) *authServer {
+	t.Helper()
 	c := clock.NewManual(time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC))
 	store, err := db.Open(t.Context(), d.app, db.Options{Clock: c})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	keyring, err := crypto.NewKeyring(1, map[uint32]secret.Value{1: key32(t)})
+	keyring, err := crypto.NewKeyring(1, map[uint32]secret.Value{1: keys.kek})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokens, err := crypto.NewTokens(1, map[uint32]secret.Value{1: key32(t)})
+	tokens, err := crypto.NewTokens(1, map[uint32]secret.Value{1: keys.token})
 	if err != nil {
 		t.Fatal(err)
 	}
-	passwordPepper := key32(t)
+	passwordPepper := keys.password
 	passwords, err := crypto.NewPasswords(passwordPepper, serverPasswordParams)
 	if err != nil {
 		t.Fatal(err)
@@ -117,12 +141,28 @@ func newAuthServer(t *testing.T, options ...func(*app.Config)) *authServer {
 	workspaces = workspaceapp.New(workspaceapp.Config{
 		Store: store, Repo: workspacepg.Repository{}, Accounts: svc, Tokens: tokens, Clock: c, NewID: uuid.NewV7,
 	})
+	blobs, err := attachmentfs.New(blobDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := blobs.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	cases := repositoryapp.New(repositoryapp.Config{Keys: keyring, Provider: provider, Jobs: jobs.NewQueue(c, uuid.NewV7), Store: store, Repo: repositorypg.Repository{}, Projects: workspaces, Tokens: tokens, Clock: c, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
+	attachmentCfg := attachmentapp.Config{Store: store, Repo: attachmentpg.Repository{}, Blobs: blobs, Cases: cases, Keys: keyring, Clock: c, NewID: uuid.NewV7, Jobs: jobs.NewQueue(c, uuid.NewV7), Logger: logger}
+	if attachmentOptions != nil {
+		attachmentOptions(&attachmentCfg)
+	}
+	attachments := attachmentapp.New(attachmentCfg)
 	srv := httptest.NewServer(httpserver.NewHandler(httpserver.Options{
 		PublicURL:      public,
 		Clock:          c,
 		Logger:         logger,
+		MaxUploadBytes: attachmentCfg.MaxFileBytes,
 		RateLimit:      httpserver.RateLimit{PerSecond: 1000, Burst: 1000},
-		API:            assembly.API(handler, workspacehttp.New(workspaces, logger, httpapi.WriteSession)),
+		API:            assembly.API(handler, workspacehttp.New(workspaces, logger, httpapi.WriteSession), repositoryhttp.New(cases, logger), attachmenthttp.New(attachments, logger)),
 		APIMiddlewares: []openapi.MiddlewareFunc{handler.Authenticate},
 	}))
 	t.Cleanup(srv.Close)
@@ -133,7 +173,7 @@ func newAuthServer(t *testing.T, options ...func(*app.Config)) *authServer {
 			t.Logf("server logs:\n%s", logs.String())
 		}
 	})
-	return &authServer{t: t, db: d, store: store, svc: svc, clock: c, srv: srv, logs: logs, logsMu: mu, passwordPepper: passwordPepper}
+	return &authServer{repository: cases, attachments: attachments, blobDir: blobDir, t: t, db: d, store: store, svc: svc, clock: c, srv: srv, logs: logs, logsMu: mu, passwordPepper: passwordPepper}
 }
 
 // client is one browser.

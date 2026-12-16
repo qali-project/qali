@@ -9,6 +9,12 @@ proprietary cloud service.
 > is not ready for production use. Installation packages and supported upgrade
 > instructions will be published with the first release.
 
+See [Publishing CI results](examples/ci/README.md) for the JUnit and JSON CLI and pipeline examples.
+
+See [Project integrations](examples/integrations/README.md) for signed webhooks and Jira Cloud.
+
+See the [operator runbook](examples/operations/README.md) for installation, recovery, image verification and read-only MCP access.
+
 ## What Qali is for
 
 Qali is designed to help a team:
@@ -20,6 +26,43 @@ Qali is designed to help a team:
 - understand test progress and release readiness;
 - control access with workspace and project roles;
 - keep its testing data on infrastructure it operates.
+
+## Test repository
+
+Open **Projects**, create a project, then choose **Repository**. Organize cases
+in nested suites or keep them at the project root. A draft needs a title and
+one step; complete each step's action and expected result before marking it
+ready. Descriptions, preconditions and steps use plain text.
+
+Search cases by text, status, tag or suite. Each saved change retains an
+immutable revision under **History**; restoring a version creates a new
+revision. **Deleted cases** and **Deleted suites** let authorized users restore
+assets. A suite must be empty before deletion; restore its parent first.
+Archived projects remain readable and reject repository changes. Administrators
+can restore deleted projects from **Projects → Deleted projects**.
+
+Testers can create and edit cases, and delete or restore their own assets.
+Project settings remain restricted to administrators. If someone changes an
+item while you edit it, Qali preserves your form and asks you to reload before
+saving again.
+
+## Case attachments
+
+Save a case, then use **Attachments** to upload PNG, JPEG, PDF, TXT, LOG or CSV
+evidence. Save pending case edits before adding or removing files. Downloads
+require current project access and are served as files, without inline preview.
+
+Each attachment change creates a case revision. Removing a file from the current
+case keeps it while retained history references it and does not release its
+storage quota. Unreferenced, unfinished uploads are cleaned up after 24 hours.
+
+Files are encrypted in the private `encrypted_blobs` Compose volume. Back up
+this volume, PostgreSQL and the mounted encryption key together. Defaults are
+10 MiB per file and 1 GiB per workspace, including retained and pending files.
+Set `QALI_ATTACHMENT_MAX_BYTES` (up to 64 MiB) and
+`QALI_ATTACHMENT_QUOTA_BYTES` in bytes before starting Compose to change limits.
+Native development can set `QALI_BLOB_DIR`; production storage uses an absolute
+path on a private writable volume outside the web root.
 
 ## Deployment model
 

@@ -103,7 +103,12 @@ COVER_THRESHOLDS := internal/platform/secret=90 internal/platform/crypto=90 \
 	internal/identity/adapter/httpapi=80 internal/identity/adapter/postgres=80 \
 	internal/authz=90 internal/platform/pagination=90 \
 	internal/workspace/domain=90 internal/workspace/app=80 \
-	internal/workspace/adapter/httpapi=80 internal/workspace/adapter/postgres=80
+	internal/workspace/adapter/httpapi=80 internal/workspace/adapter/postgres=80 \
+	internal/repository/domain=90 internal/repository/app=80 \
+	internal/repository/adapter/httpapi=80 internal/repository/adapter/postgres=80 \
+	internal/attachment/domain=90 internal/attachment/app=80 \
+	internal/attachment/adapter/filesystem=80 internal/attachment/adapter/httpapi=80 \
+	internal/attachment/adapter/postgres=80
 
 test-unit: $(WEB_DEPS) docs-test ## Go and frontend unit tests
 	@mkdir -p bin
@@ -125,6 +130,10 @@ test-e2e: build-binary ## Playwright journeys against the production binary
 	cd web && npx playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium
 	rm -rf bin/e2e-secrets
 	QALI_E2E_BINARY="../$(BIN)" $(GO) run ./tools/e2eenv -C web bin/e2e-secrets -- npx playwright test
+
+.PHONY: build-cli
+build-cli: ## Build the standalone static CI publisher
+	CGO_ENABLED=0 $(GO) build $(GO_BUILD_FLAGS) -o bin/qali-ci$(GOEXE) ./cmd/qali-ci
 
 build: build-binary image deploy-check test-deploy ## Production binary, container image, and verified Compose deployment
 

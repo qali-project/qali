@@ -21,6 +21,10 @@ export function useWorkspaces() {
   const { client, session } = useAuth();
   return useQuery({
     queryKey: ["workspaces", session?.user.id],
+    // The redirect, workspace picker and destination mount in succession.
+    // Reuse the same response across that navigation. Membership mutations
+    // still invalidate immediately, and the API checks every permission.
+    staleTime: 2_000,
     enabled: session?.state === "active",
     queryFn: async (): Promise<Workspace[]> => {
       const { data, error } = await client.GET("/api/v1/workspaces", {

@@ -44,17 +44,6 @@ WHERE id = sqlc.arg(id) AND totp_ciphertext IS NOT NULL AND totp_confirmed_at IS
 UPDATE qali.users SET totp_last_step = sqlc.arg(step)
 WHERE id = sqlc.arg(id) AND (totp_last_step IS NULL OR totp_last_step < sqlc.arg(step));
 
--- name: InsertWorkspace :exec
-INSERT INTO qali.workspaces (id, name, created_at, updated_at) VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(at), sqlc.arg(at));
-
--- name: InsertMember :exec
-INSERT INTO qali.workspace_members (workspace_id, user_id, role, status, created_at, updated_at)
-VALUES (sqlc.arg(workspace_id), sqlc.arg(user_id), sqlc.arg(role), 'active', sqlc.arg(at), sqlc.arg(at));
-
--- name: ActiveRoles :many
--- Row-level security limits this to the current user's own memberships.
-SELECT role FROM qali.workspace_members WHERE user_id = sqlc.arg(user_id) AND status = 'active';
-
 -- name: InsertSession :exec
 INSERT INTO qali.sessions (id, user_id, lookup_id, verifier, key_version, csrf_verifier, state, auth_method,
   created_at, last_seen_at, idle_expires_at, expires_at, mfa_verified_at, source_ip)

@@ -626,14 +626,14 @@ func (s *Service) CompleteOIDC(ctx context.Context, state, code, providerError, 
 			if err := s.linkOIDC(ctx, tx, u.ID, i, "invitation"); err != nil {
 				return uuid.Nil, Grant{}, err
 			}
-			roles, err := s.cfg.Repo.ActiveRoles(ctx, tx, u.ID)
+			roles, err := s.cfg.Workspaces().ActiveRoles(ctx, tx, u.ID)
 			if err != nil {
 				return uuid.Nil, Grant{}, err
 			}
 			for _, r := range roles {
 				requiresMFA = requiresMFA || domain.RoleRequiresMFA(r)
 			}
-			g, err := s.issueSession(ctx, tx, u, domain.StateAfterPassword(requiresMFA, u.TOTPConfirmedAt != nil), "oidc", nil, m)
+			g, err := s.issueSession(ctx, tx, u, domain.InitialSessionState(requiresMFA, u.TOTPConfirmedAt != nil), "oidc", nil, m)
 			return u.ID, g, err
 		})
 		if err != nil {
@@ -721,7 +721,7 @@ func (s *Service) CompleteOIDC(ctx context.Context, state, code, providerError, 
 		if !u.Active {
 			return ErrInvalidToken
 		}
-		roles, err := s.cfg.Repo.ActiveRoles(ctx, tx, u.ID)
+		roles, err := s.cfg.Workspaces().ActiveRoles(ctx, tx, u.ID)
 		if err != nil {
 			return err
 		}
@@ -729,7 +729,7 @@ func (s *Service) CompleteOIDC(ctx context.Context, state, code, providerError, 
 		for _, r := range roles {
 			privileged = privileged || domain.RoleRequiresMFA(r)
 		}
-		grant, err = s.issueSession(ctx, tx, u, domain.StateAfterPassword(privileged, u.TOTPConfirmedAt != nil), "oidc", nil, m)
+		grant, err = s.issueSession(ctx, tx, u, domain.InitialSessionState(privileged, u.TOTPConfirmedAt != nil), "oidc", nil, m)
 		if err != nil {
 			return err
 		}

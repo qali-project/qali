@@ -1,0 +1,5 @@
+publish:
+  stage: .post
+  when: always
+  script:
+    - ./qali-ci -report report.xml -name GitLab -key "gitlab-${CI_PROJECT_ID}-${CI_JOB_ID}"

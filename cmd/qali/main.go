@@ -23,7 +23,13 @@ import (
 
 	"github.com/google/uuid"
 
+	"encoding/json"
+
 	"github.com/qali-project/qali/internal/assembly"
+	attachmentfs "github.com/qali-project/qali/internal/attachment/adapter/filesystem"
+	attachmenthttp "github.com/qali-project/qali/internal/attachment/adapter/httpapi"
+	attachmentpg "github.com/qali-project/qali/internal/attachment/adapter/postgres"
+	attachmentapp "github.com/qali-project/qali/internal/attachment/app"
 	"github.com/qali-project/qali/internal/identity/adapter/httpapi"
 	"github.com/qali-project/qali/internal/identity/adapter/postgres"
 	"github.com/qali-project/qali/internal/identity/app"
@@ -37,6 +43,10 @@ import (
 	"github.com/qali-project/qali/internal/platform/jobs"
 	"github.com/qali-project/qali/internal/platform/secret"
 	"github.com/qali-project/qali/internal/platform/webui"
+	repositoryhttp "github.com/qali-project/qali/internal/repository/adapter/httpapi"
+	"github.com/qali-project/qali/internal/repository/adapter/outbound"
+	repositorypg "github.com/qali-project/qali/internal/repository/adapter/postgres"
+	repositoryapp "github.com/qali-project/qali/internal/repository/app"
 	workspacehttp "github.com/qali-project/qali/internal/workspace/adapter/httpapi"
 	workspacepg "github.com/qali-project/qali/internal/workspace/adapter/postgres"
 	workspaceapp "github.com/qali-project/qali/internal/workspace/app"
@@ -114,9 +124,13 @@ func migrate(ctx context.Context, logger *slog.Logger, src config.Source) error 
 
 // deps are the assembled services.
 type deps struct {
-	store     *db.Store
-	identity  *app.Service
-	workspace *workspaceapp.Service
+	attachments *attachmentapp.Service
+	blobs       *attachmentfs.Store
+
+	store      *db.Store
+	identity   *app.Service
+	workspace  *workspaceapp.Service
+	repository *repositoryapp.Service
 }
 
 // services assembles the store and module services from configuration.
@@ -147,7 +161,14 @@ func services(ctx context.Context, cfg config.Config) (deps, error) {
 	ws = workspaceapp.New(workspaceapp.Config{
 		Store: store, Repo: workspacepg.Repository{}, Accounts: svc, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7,
 	})
-	return deps{store: store, identity: svc, workspace: ws}, nil
+	repository := repositoryapp.New(repositoryapp.Config{Keys: keyring, Provider: outbound.New(), Jobs: jobs.NewQueue(clock.System{}, uuid.NewV7), Store: store, Repo: repositorypg.Repository{}, Projects: ws, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
+	blobs, err := attachmentfs.New(cfg.BlobDir)
+	if err != nil {
+		store.Close()
+		return deps{}, err
+	}
+	attachments := attachmentapp.New(attachmentapp.Config{Store: store, Repo: attachmentpg.Repository{}, Blobs: blobs, Cases: repository, Keys: keyring, Clock: clock.System{}, NewID: uuid.NewV7, Jobs: jobs.NewQueue(clock.System{}, uuid.NewV7), MaxFileBytes: cfg.AttachmentMaxBytes, QuotaBytes: cfg.AttachmentQuotaBytes})
+	return deps{store: store, identity: svc, workspace: ws, repository: repository, attachments: attachments, blobs: blobs}, nil
 }
 
 // operatorID names the local operator in audit events.
@@ -170,7 +191,7 @@ func setupToken(ctx context.Context, logger *slog.Logger, src config.Source, out
 	if err != nil {
 		return err
 	}
-	defer d.store.Close()
+	defer d.close()
 	token, expires, err := d.identity.IssueSetupToken(ctx, operatorID(src))
 	if err != nil {
 		return err
@@ -191,7 +212,7 @@ func resetPassword(ctx context.Context, logger *slog.Logger, src config.Source, 
 	if err != nil {
 		return err
 	}
-	defer d.store.Close()
+	defer d.close()
 	token, expires, err := d.identity.IssuePasswordReset(ctx, email, operatorID(src))
 	if err != nil {
 		return err
@@ -217,6 +238,31 @@ func run(ctx context.Context, logger *slog.Logger, src config.Source) error {
 		logger.Warn("starting while not ready", "reason", err.Error())
 	}
 	worker := jobs.NewWorker(store, jobs.NewQueue(clock.System{}, uuid.NewV7), jobs.WorkerOptions{Logger: logger})
+	for _, kind := range []string{"integration.send", "integration.sync", "integration.purge"} {
+		worker.Handle(kind, d.repository.ProcessIntegration)
+	}
+	worker.Handle("ci.cleanup", func(ctx context.Context, job jobs.Job) error {
+		if job.WorkspaceID == nil {
+			return errors.New("ci: missing cleanup scope")
+		}
+		return d.repository.CleanupCI(ctx, *job.WorkspaceID)
+	})
+	worker.Handle("results.expire_keys", func(ctx context.Context, job jobs.Job) error {
+		if job.WorkspaceID == nil {
+			return errors.New("results: missing cleanup scope")
+		}
+		return d.repository.CleanupReplayKeys(ctx, *job.WorkspaceID)
+	})
+	worker.Handle("attachments.cleanup", func(ctx context.Context, job jobs.Job) error {
+		var payload attachmentapp.CleanupPayload
+		if err := json.Unmarshal(job.Payload, &payload); err != nil {
+			return errors.New("attachments: invalid cleanup job")
+		}
+		if job.WorkspaceID == nil || payload.ObjectID == uuid.Nil {
+			return errors.New("attachments: missing cleanup scope")
+		}
+		return d.attachments.Cleanup(ctx, *job.WorkspaceID, payload.ObjectID)
+	})
 	worker.Handle("identity.oidc_cleanup", func(ctx context.Context, _ jobs.Job) error { return d.identity.CleanupOIDCFlows(ctx) })
 
 	srv := &http.Server{
@@ -225,9 +271,10 @@ func run(ctx context.Context, logger *slog.Logger, src config.Source) error {
 			UI:             webui.FS(),
 			PublicURL:      cfg.PublicURL,
 			TrustedProxies: cfg.TrustedProxies,
+			MaxUploadBytes: cfg.AttachmentMaxBytes,
 			Logger:         logger,
 			Ready:          store.Ready,
-			API:            assembly.API(identity, workspace),
+			API:            assembly.API(identity, workspace, repositoryhttp.New(d.repository, logger), attachmenthttp.New(d.attachments, logger)),
 			APIMiddlewares: []openapi.MiddlewareFunc{identity.Authenticate},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -237,7 +284,7 @@ func run(ctx context.Context, logger *slog.Logger, src config.Source) error {
 		MaxHeaderBytes:    64 << 10,
 	}
 	logger.Info("listening", "addr", cfg.HTTPAddr, "environment", cfg.Environment, "public_url", cfg.PublicURL.String())
-	return serve(ctx, srv, worker, store.Close)
+	return serve(ctx, srv, worker, d.close)
 }
 
 type httpServer interface {
@@ -311,4 +358,11 @@ func healthcheck(ctx context.Context, url string) error {
 		return fmt.Errorf("not ready: HTTP %d", res.StatusCode)
 	}
 	return nil
+}
+
+func (d deps) close() {
+	if d.blobs != nil {
+		_ = d.blobs.Close()
+	}
+	d.store.Close()
 }

@@ -31,6 +31,24 @@ overrides:
 sql:
   - engine: postgresql
     schema: [tools/sqlc/schema.sql, migrations]
+    queries: internal/attachment/adapter/postgres/queries.sql
+    gen:
+      go:
+        package: attachmentdb
+        out: internal/attachment/adapter/postgres/attachmentdb
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+  - engine: postgresql
+    schema: [tools/sqlc/schema.sql, migrations]
+    queries: internal/repository/adapter/postgres/queries.sql
+    gen:
+      go:
+        package: repodb
+        out: internal/repository/adapter/postgres/repodb
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+  - engine: postgresql
+    schema: [tools/sqlc/schema.sql, migrations]
     queries: internal/platform/audit/queries.sql
     gen:
       go:

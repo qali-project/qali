@@ -103,7 +103,7 @@ func TestStaticAssetsAreServed(t *testing.T) {
 
 func TestUnknownAPIAndProbeRoutesAreNotServedTheApplication(t *testing.T) {
 	srv := newServer(t)
-	for _, path := range []string{"/api/v1/unknown", "/health/other", "/mcp", "/internal/metrics", "/assets/missing.js"} {
+	for _, path := range []string{"/api/v1/unknown", "/health/other", "/mcp/unknown", "/internal/metrics", "/assets/missing.js"} {
 		res, body := get(t, srv, http.MethodGet, path)
 		if res.StatusCode != http.StatusNotFound {
 			t.Fatalf("GET %s = %d, want 404", path, res.StatusCode)
@@ -111,6 +111,13 @@ func TestUnknownAPIAndProbeRoutesAreNotServedTheApplication(t *testing.T) {
 		if strings.Contains(body, "<html") {
 			t.Fatalf("GET %s returned the application shell", path)
 		}
+	}
+}
+
+func TestMCPDoesNotOfferSSE(t *testing.T) {
+	res, body := get(t, newServer(t), http.MethodGet, "/mcp")
+	if res.StatusCode != http.StatusMethodNotAllowed || strings.Contains(body, "<html") {
+		t.Fatalf("MCP GET = %d", res.StatusCode)
 	}
 }
 

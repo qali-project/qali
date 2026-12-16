@@ -2,7 +2,7 @@ module github.com/qali-project/qali/tools/mod/govulncheck
 
 go 1.26.0
 
-toolchain go1.26.10
+toolchain go1.26.12
 
 tool golang.org/x/vuln/cmd/govulncheck
 
