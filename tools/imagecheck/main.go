@@ -10,6 +10,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,14 +36,20 @@ var forbiddenExecutables = map[string]bool{
 	"curl": true, "wget": true,
 }
 
-const maxScannedFile = 1 << 20
+const (
+	maxScannedFile = 1 << 20
+	rootBundle     = "etc/ssl/certs/ca-certificates.crt"
+	caNotice       = "usr/share/doc/qali/CA-NOTICE"
+)
 
-// CheckFilesystem reads a filesystem tar stream (docker export) and returns
-// one finding per forbidden entry.
+// CheckFilesystem reads a filesystem tar stream (docker export) and
+// checks runtime files, permissions and the CA bundle's source notice.
 func CheckFilesystem(r io.Reader) ([]string, error) {
 	var findings []string
 	tr := tar.NewReader(r)
 	entries := 0
+	var rootsOK bool
+	var notice, digest string
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -53,6 +61,9 @@ func CheckFilesystem(r io.Reader) ([]string, error) {
 		entries++
 		name := strings.TrimPrefix(path.Clean("/"+hdr.Name), "/")
 		if hdr.Typeflag == tar.TypeDir {
+			if hdr.Mode&0o001 == 0 && (strings.HasPrefix(rootBundle, name+"/") || strings.HasPrefix(caNotice, name+"/") || strings.HasPrefix("usr/local/bin/qali", name+"/")) {
+				findings = append(findings, name+": runtime directory requires traversal by non-root users")
+			}
 			continue
 		}
 		if reason := forbiddenPath(name); reason != "" {
@@ -64,6 +75,15 @@ func CheckFilesystem(r io.Reader) ([]string, error) {
 			if err != nil {
 				return nil, fmt.Errorf("read %s: %w", name, err)
 			}
+			switch name {
+			case rootBundle:
+				digest = fmt.Sprintf("SHA-256: %x", sha256.Sum256(body))
+				rootsOK = hdr.Mode&0o004 != 0 && x509.NewCertPool().AppendCertsFromPEM(body)
+			case caNotice:
+				if hdr.Mode&0o004 != 0 {
+					notice = string(body)
+				}
+			}
 			if bytes.Contains(body, []byte("PRIVATE KEY-----")) {
 				findings = append(findings, fmt.Sprintf("%s: contains a private key", name))
 			}
@@ -71,6 +91,12 @@ func CheckFilesystem(r io.Reader) ([]string, error) {
 	}
 	if entries == 0 {
 		return nil, errors.New("image filesystem is empty")
+	}
+	if !rootsOK {
+		findings = append(findings, rootBundle+": missing, unreadable or invalid CA bundle")
+	}
+	if !strings.Contains(notice, "MPL-2.0") || !strings.Contains(notice, "https://curl.se/ca/cacert-") || (rootsOK && !strings.Contains(notice, digest)) {
+		findings = append(findings, caNotice+": missing or mismatched CA license, source or digest")
 	}
 	return findings, nil
 }
@@ -87,6 +113,8 @@ func forbiddenPath(name string) string {
 		}
 	}
 	switch {
+	case strings.HasPrefix(name, "var/lib/dpkg/"), strings.HasPrefix(name, "usr/share/zoneinfo/"):
+		return "unexpected distribution files in scratch image"
 	case forbiddenExecutables[base]:
 		return "shell, compiler, package manager, or network tool in image"
 	case base == ".env" || strings.HasPrefix(base, ".env.") || strings.HasSuffix(base, ".env"):

@@ -9,7 +9,17 @@ Build the runtime SBOM from the saved image and inventory the embedded web
 bundle's complete locked build tree separately. Include development
 dependencies because npm's production filter can omit shared peer dependencies.
 Scan the archive for vulnerabilities and license obligations before signing.
-Retain notices and review source distribution requirements for base packages.
+Preserve the license notices when redistributing the image.
+
+The runtime starts from `scratch`. Qali uses UTC and the browser formats local
+times. The only runtime trust bundle is the unmodified [Mozilla PEM from
+curl](https://curl.se/docs/caextract.html), distributed under
+[MPL 2.0](https://www.mozilla.org/MPL/2.0/). Its source URL, version and
+checksum are in [CA-NOTICE](../../deploy/runtime/CA-NOTICE), installed beside
+Qali's license in `/usr/share/doc/qali/`. Track this file alongside the SBOM
+because package scanners may omit standalone PEM files. Review root changes
+before each release and after CA security advisories. Update the dated URL
+and SHA-256 in both Dockerfile and CA-NOTICE together, rebuild and test TLS.
 
 ```sh
 set -eu

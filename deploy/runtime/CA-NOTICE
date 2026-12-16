@@ -1,0 +1,10 @@
+Mozilla CA certificates (PEM), 2026-12-03
+
+The file /etc/ssl/certs/ca-certificates.crt is the unmodified Mozilla CA
+bundle converted by the curl project. This file is available under the
+Mozilla Public License, version 2.0 (SPDX-License-Identifier: MPL-2.0).
+
+License: https://www.mozilla.org/MPL/2.0/
+Source: https://curl.se/ca/cacert-2026-12-03.pem
+Upstream data and conversion: https://curl.se/docs/caextract.html
+SHA-256: e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12

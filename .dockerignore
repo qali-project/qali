@@ -1,6 +1,8 @@
 # Allowlist: only what the image build needs. Secrets, .env files, tests,
 # and build outputs never enter the build context.
 *
+!LICENSE
+!deploy/runtime/CA-NOTICE
 !go.mod
 !go.sum
 !cmd/
