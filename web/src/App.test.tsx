@@ -56,6 +56,42 @@ const signedOut = {
 };
 
 describe("App", () => {
+  it("shares a single workspace lookup between redirect, navigation and home", async () => {
+    const { client, requests } = server({
+      ...ready,
+      "GET /api/v1/auth/session": () => ({ status: 200, body: session("active") }),
+      "GET /api/v1/workspaces": () => ({
+        status: 200,
+        body: {
+          items: [{ id: "0199f0c2-1111-7000-8000-000000000002", name: "Demo", permissions: [] }],
+          nextCursor: null,
+        },
+      }),
+      "GET /health/live": () => ({ status: 200, body: { status: "ok" } }),
+    });
+    render(<App client={client} initialPath="/" />);
+    expect(await screen.findByText("Service status: ok")).toBeVisible();
+    expect(requests.filter((r) => new URL(r.url).pathname === "/api/v1/workspaces")).toHaveLength(
+      1,
+    );
+    expect(screen.getByRole("button", { name: /^Sign out$/ })).toBeVisible();
+  });
+
+  it.each(["/", "/w/0199f0c2-1111-7000-8000-000000000002"])(
+    "allows logout when workspace loading fails at %s",
+    async (path) => {
+      const { client } = server({
+        ...signedOut,
+        "GET /api/v1/auth/session": () => ({ status: 200, body: session("active") }),
+        "GET /api/v1/workspaces": () => ({ status: 503, body: { code: "unavailable" } }),
+        "POST /api/v1/auth/logout": () => ({ status: 204 }),
+      });
+      render(<App client={client} initialPath={path} />);
+      expect(await screen.findByRole("alert")).toBeVisible();
+      await userEvent.setup().click(screen.getByRole("button", { name: /^Sign out$/ }));
+      expect(await screen.findByRole("heading", { name: /^Sign in$/ })).toBeVisible();
+    },
+  );
   it("shows a cancelled provider callback to an already signed-in account", async () => {
     const { client } = server({
       ...signedOut,

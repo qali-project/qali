@@ -140,7 +140,12 @@ function InPreferredWorkspace({ path = "" }: { path?: string }) {
   const list = useWorkspaces();
   if (list.isPending) return <p role="status">Loading…</p>;
   if (list.isError)
-    return <p role="alert">Your workspaces could not be loaded. Try again later.</p>;
+    return (
+      <>
+        <p role="alert">Your workspaces could not be loaded. Try again later.</p>
+        <SignOutButton />
+      </>
+    );
   const ws = preferredWorkspace(list.data);
   if (!ws) return <HomePage />;
   return <Navigate to={inWorkspace(ws, path)} replace />;
@@ -194,7 +199,13 @@ function WorkspaceHome() {
   useEffect(() => {
     if (ws.data) rememberWorkspace(ws.data.id);
   }, [ws.data]);
-  if (ws.isPending || ws.isError || !ws.data) return <WorkspaceState query={ws} />;
+  if (ws.isPending || ws.isError || !ws.data)
+    return (
+      <>
+        <WorkspaceState query={ws} />
+        {ws.isError && <SignOutButton />}
+      </>
+    );
   return <HomePage workspace={ws.data} />;
 }
 
