@@ -1,5 +1,6 @@
 import createClient, { type ClientOptions } from "openapi-fetch";
 
+import { createReadBudget } from "./readBudget";
 import type { components, paths } from "../generated/api";
 
 export type Session = components["schemas"]["Session"];
@@ -16,9 +17,11 @@ const unsafe = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // api/openapi.yaml. Regenerate types with `make generate`.
 export function createApiClient(options: ClientOptions = {}): ApiClient {
   const client = createClient<paths>({ baseUrl: "", credentials: "same-origin", ...options });
+  const reserveRead = createReadBudget();
   let csrfToken: string | undefined;
   client.use({
-    onRequest({ request }) {
+    async onRequest({ request }) {
+      if (request.method === "GET") await reserveRead(request.signal);
       if (csrfToken && unsafe.has(request.method)) {
         request.headers.set("X-CSRF-Token", csrfToken);
       }

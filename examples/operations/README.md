@@ -6,7 +6,10 @@ Work from a reviewed commit. Record its full SHA, the Docker image ID, platform
 and database major. Use Bash, Docker with Compose and Scout, OpenSSL and GNU
 coreutils. Keep signing keys on an isolated signer outside the checkout.
 Build the runtime SBOM from the saved image and inventory the embedded web
-bundle's dependencies separately from its locked build tree.
+bundle's complete locked build tree separately. Include development
+dependencies because npm's production filter can omit shared peer dependencies.
+Scan the archive for vulnerabilities and license obligations before signing.
+Retain notices and review source distribution requirements for base packages.
 
 ```sh
 set -eu
@@ -14,7 +17,7 @@ make build build-cli
 mkdir -p bin/candidate
 docker image save -o bin/candidate/qali.tar qali:dev
 docker scout sbom archive://bin/candidate/qali.tar --format spdx -o bin/candidate/runtime.spdx.json
-(cd web && npm sbom --sbom-format=spdx --omit=dev) > bin/candidate/web.spdx.json
+(cd web && npm sbom --sbom-format=spdx --package-lock-only) > bin/candidate/web.spdx.json
 cd bin/candidate
 sha256sum qali.tar runtime.spdx.json web.spdx.json > SHA256SUMS
 openssl dgst -sha256 -sign "$SIGNING_KEY" -out SHA256SUMS.sig SHA256SUMS
@@ -75,7 +78,7 @@ set -eu
 umask 077
 docker compose stop proxy qali
 docker compose exec -T postgres pg_dump -U qali_admin -Fc qali > "$BACKUP/qali.dump"
-docker compose cp qali:/var/lib/qali/blobs/. "$BACKUP/blobs"
+docker compose cp -a qali:/var/lib/qali/blobs/. "$BACKUP/blobs"
 (cd "$BACKUP" && find qali.dump blobs -type f -print0 | sort -z | xargs -0 sha256sum > checksums)
 docker compose start qali proxy
 ```
@@ -92,7 +95,7 @@ set -eu
 (cd "$BACKUP" && sha256sum --strict -c checksums)
 docker compose up -d --wait postgres
 docker compose exec -T postgres pg_restore -U qali_admin -d qali --clean --if-exists --exit-on-error --single-transaction < "$BACKUP/qali.dump"
-docker compose create --no-deps qali
+docker compose up --no-start --no-deps qali
 docker compose cp -a "$BACKUP/blobs/." qali:/var/lib/qali/blobs/
 docker compose up -d --wait
 ```

@@ -82,7 +82,10 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
       return data;
     },
   });
-  const save = async (operation: () => Promise<void>, runChange = false) => {
+  const save = async (
+    operation: () => Promise<void>,
+    changed: "plans" | "environments" | "runs",
+  ) => {
     setBusy(true);
     setError(undefined);
     try {
@@ -90,14 +93,14 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
     } catch (e) {
       setError(e instanceof Error && !(e instanceof TypeError) ? e.message : message(e));
     } finally {
-      if (runChange) {
+      if (changed === "runs") {
         await Promise.all([
           queries.invalidateQueries({ queryKey: ["planning", path, "runs"] }),
           queries.invalidateQueries({ queryKey: ["planning", path, "reports"] }),
           queries.invalidateQueries({ queryKey: ["integrations", path] }),
         ]);
       } else {
-        await queries.invalidateQueries({ queryKey: ["planning", path] });
+        await queries.invalidateQueries({ queryKey: ["planning", path, changed] });
       }
       setBusy(false);
     }
@@ -323,17 +326,19 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
             <div className="actions">
               <button
                 disabled={!selection.length || !planName.trim()}
-                onClick={() => void save(() => savePlan(false))}
+                onClick={() => void save(() => savePlan(false), "plans")}
               >
                 Save plan
               </button>
               {plan && canEdit(plan) && (
-                <button onClick={() => void save(() => savePlan(true))}>Update plan</button>
+                <button onClick={() => void save(() => savePlan(true), "plans")}>
+                  Update plan
+                </button>
               )}
               {plan && can(project, "plans.delete") && (
                 <button
                   className="secondary"
-                  onClick={() => void save(() => removeTemplate("plan", plan))}
+                  onClick={() => void save(() => removeTemplate("plan", plan), "plans")}
                 >
                   Delete plan
                 </button>
@@ -368,19 +373,21 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
             <div className="actions">
               <button
                 disabled={!envName.trim()}
-                onClick={() => void save(() => saveEnvironment(false))}
+                onClick={() => void save(() => saveEnvironment(false), "environments")}
               >
                 Save environment
               </button>
               {environment && canEdit(environment) && (
-                <button onClick={() => void save(() => saveEnvironment(true))}>
+                <button onClick={() => void save(() => saveEnvironment(true), "environments")}>
                   Rename environment
                 </button>
               )}
               {environment && can(project, "plans.delete") && (
                 <button
                   className="secondary"
-                  onClick={() => void save(() => removeTemplate("environment", environment))}
+                  onClick={() =>
+                    void save(() => removeTemplate("environment", environment), "environments")
+                  }
                 >
                   Delete environment
                 </button>
@@ -409,13 +416,13 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
           <div className="actions">
             <button
               disabled={!selection.length || !!environment}
-              onClick={() => void save(() => create("express"), true)}
+              onClick={() => void save(() => create("express"), "runs")}
             >
               Start express run
             </button>
             <button
               disabled={!selection.length || !name.trim()}
-              onClick={() => void save(() => create("configured"), true)}
+              onClick={() => void save(() => create("configured"), "runs")}
             >
               Create configured run
             </button>
@@ -454,7 +461,7 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
             members={members.items}
             busy={busy}
             onChange={(action, assignment) =>
-              void save(() => change(detail.data, action, assignment), true)
+              void save(() => change(detail.data, action, assignment), "runs")
             }
           />
         ))}
