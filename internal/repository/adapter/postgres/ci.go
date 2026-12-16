@@ -58,6 +58,9 @@ func (Repository) TouchCI(ctx context.Context, q db.Querier, p, id uuid.UUID, at
 	return db.MapError(queries(q).TouchCI(ctx, repodb.TouchCIParams{ProjectID: p, ID: id, At: at}))
 }
 func (Repository) ExpireCI(ctx context.Context, q db.Querier, at time.Time) (int64, error) {
+	if err := queries(q).ExpireMCP(ctx, at); err != nil {
+		return 0, db.MapError(err)
+	}
 	if err := queries(q).ExpireCI(ctx, at); err != nil {
 		return 0, db.MapError(err)
 	}

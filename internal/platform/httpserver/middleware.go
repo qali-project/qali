@@ -158,6 +158,10 @@ func checkOrigin(next http.Handler, public *url.URL) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if r.URL.Path == "/mcp" && len(r.Header.Values("Origin")) > 0 && (len(r.Header.Values("Origin")) != 1 || !sameOrigin(r, origin)) {
+			WriteProblem(w, r, http.StatusForbidden, "cross_site_request")
+			return
+		}
 		if r.Header.Get("Authorization") != "" || sameOrigin(r, origin) {
 			next.ServeHTTP(w, r)
 			return

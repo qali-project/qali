@@ -112,6 +112,38 @@ func (q *Queries) AddInstallation(ctx context.Context, arg AddInstallationParams
 	return err
 }
 
+const addMCP = `-- name: AddMCP :exec
+INSERT INTO qali.mcp_credentials(workspace_id,project_id,id,holder,name,scope,lookup_id,verifier,key_version,created_at,expires_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4,'mcp:read',$5,$6,$7,$8,$9)
+`
+
+type AddMCPParams struct {
+	ProjectID  uuid.UUID
+	ID         uuid.UUID
+	Holder     uuid.UUID
+	Name       string
+	LookupID   string
+	Verifier   []byte
+	KeyVersion int32
+	CreatedAt  time.Time
+	ExpiresAt  time.Time
+}
+
+func (q *Queries) AddMCP(ctx context.Context, arg AddMCPParams) error {
+	_, err := q.db.Exec(ctx, addMCP,
+		arg.ProjectID,
+		arg.ID,
+		arg.Holder,
+		arg.Name,
+		arg.LookupID,
+		arg.Verifier,
+		arg.KeyVersion,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const assignRunCase = `-- name: AssignRunCase :execrows
 UPDATE qali.run_cases SET assignee_id=$1
 WHERE workspace_id=qali.current_workspace() AND project_id=$2
@@ -648,6 +680,15 @@ func (q *Queries) ExpireCIReplay(ctx context.Context, at time.Time) (int64, erro
 	return result.RowsAffected(), nil
 }
 
+const expireMCP = `-- name: ExpireMCP :exec
+UPDATE qali.mcp_credentials SET verifier=NULL WHERE workspace_id=qali.current_workspace() AND expires_at <= $1 AND verifier IS NOT NULL
+`
+
+func (q *Queries) ExpireMCP(ctx context.Context, at time.Time) error {
+	_, err := q.db.Exec(ctx, expireMCP, at)
+	return err
+}
+
 const expireReplayKeys = `-- name: ExpireReplayKeys :execrows
 DELETE FROM qali.result_replay_keys WHERE workspace_id=qali.current_workspace() AND expires_at<=$1
 `
@@ -1119,6 +1160,50 @@ func (q *Queries) ListCI(ctx context.Context, arg ListCIParams) ([]QaliCiCredent
 	return items, nil
 }
 
+const listMCP = `-- name: ListMCP :many
+SELECT id, workspace_id, project_id, holder, name, scope, lookup_id, verifier, key_version, created_at, expires_at, last_used_at, revoked_at FROM qali.mcp_credentials WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND holder = $2 AND verifier IS NOT NULL AND expires_at > $3 ORDER BY created_at DESC LIMIT 100
+`
+
+type ListMCPParams struct {
+	ProjectID uuid.UUID
+	Holder    uuid.UUID
+	At        time.Time
+}
+
+func (q *Queries) ListMCP(ctx context.Context, arg ListMCPParams) ([]QaliMcpCredential, error) {
+	rows, err := q.db.Query(ctx, listMCP, arg.ProjectID, arg.Holder, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QaliMcpCredential
+	for rows.Next() {
+		var i QaliMcpCredential
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.Holder,
+			&i.Name,
+			&i.Scope,
+			&i.LookupID,
+			&i.Verifier,
+			&i.KeyVersion,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lookupCI = `-- name: LookupCI :one
 SELECT id, workspace_id, project_id, holder, name, scopes, lookup_id, verifier, key_version, created_at, expires_at, last_used_at, revoked_at FROM qali.ci_credentials WHERE workspace_id=qali.current_workspace() AND lookup_id = $1
 `
@@ -1142,6 +1227,91 @@ func (q *Queries) LookupCI(ctx context.Context, lookupID string) (QaliCiCredenti
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const lookupMCP = `-- name: LookupMCP :one
+SELECT id, workspace_id, project_id, holder, name, scope, lookup_id, verifier, key_version, created_at, expires_at, last_used_at, revoked_at FROM qali.mcp_credentials WHERE workspace_id=qali.current_workspace() AND lookup_id = $1
+`
+
+func (q *Queries) LookupMCP(ctx context.Context, lookupID string) (QaliMcpCredential, error) {
+	row := q.db.QueryRow(ctx, lookupMCP, lookupID)
+	var i QaliMcpCredential
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.Holder,
+		&i.Name,
+		&i.Scope,
+		&i.LookupID,
+		&i.Verifier,
+		&i.KeyVersion,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const mCPRows = `-- name: MCPRows :many
+WITH items AS (
+ SELECT c.id,r.title AS label,r.status AS state,c.id AS parent,'cases'::text AS section
+ FROM qali.test_cases c JOIN qali.case_revisions r ON (r.workspace_id,r.project_id,r.case_id,r.version)=(c.workspace_id,c.project_id,c.id,c.version)
+ WHERE c.workspace_id=qali.current_workspace() AND c.project_id = $3 AND c.deleted_at IS NULL
+ UNION ALL
+ SELECT id,name,state,id,'runs' FROM qali.test_runs WHERE workspace_id=qali.current_workspace() AND project_id = $3 AND deleted_at IS NULL
+ UNION ALL
+ SELECT id,name,CASE WHEN completed_at IS NULL THEN 'active' ELSE 'completed' END,id,'runs' FROM qali.automation_runs WHERE workspace_id=qali.current_workspace() AND project_id = $3
+ UNION ALL
+ SELECT a.id,a.case_id::text,a.status,a.run_id,'results' FROM qali.result_attempts a JOIN qali.test_runs t ON (t.workspace_id,t.project_id,t.id)=(a.workspace_id,a.project_id,a.run_id)
+ WHERE a.workspace_id=qali.current_workspace() AND a.project_id = $3 AND t.deleted_at IS NULL
+ UNION ALL
+ SELECT id,name,status,run_id,'results' FROM qali.automation_results WHERE workspace_id=qali.current_workspace() AND project_id = $3
+ UNION ALL
+ SELECT d.id,d.title,d.state,d.attempt_id,'defects' FROM qali.defects d JOIN qali.result_attempts a ON (a.workspace_id,a.project_id,a.id)=(d.workspace_id,d.project_id,d.attempt_id)
+ JOIN qali.test_runs t ON (t.workspace_id,t.project_id,t.id)=(a.workspace_id,a.project_id,a.run_id)
+ WHERE d.workspace_id=qali.current_workspace() AND d.project_id = $3 AND t.deleted_at IS NULL
+)
+SELECT i.id,i.label,i.state,i.parent FROM items i WHERE i.section = $1::text AND i.id > $2::uuid ORDER BY i.id LIMIT 11
+`
+
+type MCPRowsParams struct {
+	Section   string
+	After     uuid.UUID
+	ProjectID uuid.UUID
+}
+
+type MCPRowsRow struct {
+	ID     uuid.UUID
+	Label  string
+	State  string
+	Parent uuid.UUID
+}
+
+func (q *Queries) MCPRows(ctx context.Context, arg MCPRowsParams) ([]MCPRowsRow, error) {
+	rows, err := q.db.Query(ctx, mCPRows, arg.Section, arg.After, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MCPRowsRow
+	for rows.Next() {
+		var i MCPRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Label,
+			&i.State,
+			&i.Parent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const nextNumber = `-- name: NextNumber :one
@@ -1611,6 +1781,29 @@ func (q *Queries) RevokeCI(ctx context.Context, arg RevokeCIParams) (QaliCiCrede
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const revokeMCP = `-- name: RevokeMCP :one
+UPDATE qali.mcp_credentials SET revoked_at = $1, verifier=NULL WHERE workspace_id=qali.current_workspace() AND project_id = $2 AND holder = $3 AND id = $4 AND verifier IS NOT NULL RETURNING id
+`
+
+type RevokeMCPParams struct {
+	At        *time.Time
+	ProjectID uuid.UUID
+	Holder    uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) RevokeMCP(ctx context.Context, arg RevokeMCPParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, revokeMCP,
+		arg.At,
+		arg.ProjectID,
+		arg.Holder,
+		arg.ID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const rotateInstallation = `-- name: RotateInstallation :one
@@ -2184,6 +2377,23 @@ type TouchCIParams struct {
 func (q *Queries) TouchCI(ctx context.Context, arg TouchCIParams) error {
 	_, err := q.db.Exec(ctx, touchCI, arg.At, arg.ProjectID, arg.ID)
 	return err
+}
+
+const touchMCP = `-- name: TouchMCP :one
+UPDATE qali.mcp_credentials SET last_used_at = $1 WHERE workspace_id=qali.current_workspace() AND id = $2 AND project_id = $3 AND verifier IS NOT NULL AND expires_at > $1 RETURNING id
+`
+
+type TouchMCPParams struct {
+	At        *time.Time
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+}
+
+func (q *Queries) TouchMCP(ctx context.Context, arg TouchMCPParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, touchMCP, arg.At, arg.ID, arg.ProjectID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const updateAutomationRun = `-- name: UpdateAutomationRun :exec

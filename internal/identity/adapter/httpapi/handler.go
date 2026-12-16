@@ -60,6 +60,10 @@ func (h *Handler) Authenticate(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if route == "POST /mcp" && len(r.Header.Values("Authorization")) == 1 && len(r.Header.Values("Cookie")) == 0 && strings.HasPrefix(r.Header.Get("Authorization"), "Bearer qali_mcp_") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		machine := isAutomationRoute(route)
 		if len(r.Header.Values("Authorization")) > 0 {
 			if !machine || len(r.Header.Values("Authorization")) != 1 || len(r.CookiesNamed(CookieName)) > 0 || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer qali_ci_") {
@@ -98,7 +102,7 @@ func (h *Handler) Authenticate(next http.Handler) http.Handler {
 			httpserver.WriteProblem(w, r, http.StatusForbidden, "mfa_required")
 			return
 		}
-		if machine {
+		if machine || route == "POST /mcp" {
 			httpserver.WriteProblem(w, r, http.StatusUnauthorized, "unauthenticated")
 			return
 		}

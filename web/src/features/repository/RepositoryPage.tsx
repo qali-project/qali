@@ -13,6 +13,7 @@ import { ProjectSettings } from "./ProjectSettings";
 
 import { repositoryMessage, type Suite, type TestCase, type RepositoryPath } from "./repository";
 
+const MCP = lazy(() => import("./MCP"));
 const Integrations = lazy(() => import("./Integrations"));
 const RunPanel = lazy(() => import("./RunPanel"));
 
@@ -149,6 +150,11 @@ function Repository({ path, project }: { path: RepositoryPath; project: Project 
       <Suspense fallback={null}>
         <Integrations key={project.id} path={path} />
       </Suspense>
+      {can(project, "mcp.read_tools") && !project.archivedAt && (
+        <Suspense fallback={<p role="status">Loading MCP…</p>}>
+          <MCP key={project.id} path={path} />
+        </Suspense>
+      )}
       {can(project, "reports.read") && <Reports key={project.id} path={path} project={project} />}
       {can(project, "runs.read") && (
         <>

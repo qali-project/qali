@@ -363,3 +363,43 @@ DELETE FROM qali.deliveries WHERE workspace_id=qali.current_workspace() AND proj
 
 -- name: PurgeCallbacks :exec
 DELETE FROM qali.integration_receipts WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND received_at <= @cutoff;
+
+-- name: AddMCP :exec
+INSERT INTO qali.mcp_credentials(workspace_id,project_id,id,holder,name,scope,lookup_id,verifier,key_version,created_at,expires_at)
+VALUES(qali.current_workspace(),@project_id,@id,@holder,@name,'mcp:read',@lookup_id,@verifier,@key_version,@created_at,@expires_at);
+
+-- name: LookupMCP :one
+SELECT * FROM qali.mcp_credentials WHERE workspace_id=qali.current_workspace() AND lookup_id = @lookup_id;
+
+-- name: TouchMCP :one
+UPDATE qali.mcp_credentials SET last_used_at = @at WHERE workspace_id=qali.current_workspace() AND id = @id AND project_id = @project_id AND verifier IS NOT NULL AND expires_at > @at RETURNING id;
+
+-- name: ListMCP :many
+SELECT * FROM qali.mcp_credentials WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND holder = @holder AND verifier IS NOT NULL AND expires_at > @at ORDER BY created_at DESC LIMIT 100;
+
+-- name: RevokeMCP :one
+UPDATE qali.mcp_credentials SET revoked_at = @at, verifier=NULL WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND holder = @holder AND id = @id AND verifier IS NOT NULL RETURNING id;
+
+-- name: ExpireMCP :exec
+UPDATE qali.mcp_credentials SET verifier=NULL WHERE workspace_id=qali.current_workspace() AND expires_at <= @at AND verifier IS NOT NULL;
+
+-- name: MCPRows :many
+WITH items AS (
+ SELECT c.id,r.title AS label,r.status AS state,c.id AS parent,'cases'::text AS section
+ FROM qali.test_cases c JOIN qali.case_revisions r ON (r.workspace_id,r.project_id,r.case_id,r.version)=(c.workspace_id,c.project_id,c.id,c.version)
+ WHERE c.workspace_id=qali.current_workspace() AND c.project_id = @project_id AND c.deleted_at IS NULL
+ UNION ALL
+ SELECT id,name,state,id,'runs' FROM qali.test_runs WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND deleted_at IS NULL
+ UNION ALL
+ SELECT id,name,CASE WHEN completed_at IS NULL THEN 'active' ELSE 'completed' END,id,'runs' FROM qali.automation_runs WHERE workspace_id=qali.current_workspace() AND project_id = @project_id
+ UNION ALL
+ SELECT a.id,a.case_id::text,a.status,a.run_id,'results' FROM qali.result_attempts a JOIN qali.test_runs t ON (t.workspace_id,t.project_id,t.id)=(a.workspace_id,a.project_id,a.run_id)
+ WHERE a.workspace_id=qali.current_workspace() AND a.project_id = @project_id AND t.deleted_at IS NULL
+ UNION ALL
+ SELECT id,name,status,run_id,'results' FROM qali.automation_results WHERE workspace_id=qali.current_workspace() AND project_id = @project_id
+ UNION ALL
+ SELECT d.id,d.title,d.state,d.attempt_id,'defects' FROM qali.defects d JOIN qali.result_attempts a ON (a.workspace_id,a.project_id,a.id)=(d.workspace_id,d.project_id,d.attempt_id)
+ JOIN qali.test_runs t ON (t.workspace_id,t.project_id,t.id)=(a.workspace_id,a.project_id,a.run_id)
+ WHERE d.workspace_id=qali.current_workspace() AND d.project_id = @project_id AND t.deleted_at IS NULL
+)
+SELECT i.id,i.label,i.state,i.parent FROM items i WHERE i.section = @section::text AND i.id > @after::uuid ORDER BY i.id LIMIT 11;

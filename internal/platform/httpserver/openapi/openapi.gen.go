@@ -1090,6 +1090,35 @@ type ManualResult struct {
 // ManualResultStatus defines model for ManualResult.Status.
 type ManualResultStatus string
 
+// McpCredential defines model for McpCredential.
+type McpCredential struct {
+	CreatedAt  time.Time          `json:"createdAt"`
+	ExpiresAt  time.Time          `json:"expiresAt"`
+	Holder     openapi_types.UUID `json:"holder"`
+	Id         openapi_types.UUID `json:"id"`
+	LastUsedAt *time.Time         `json:"lastUsedAt"`
+	Name       string             `json:"name"`
+	Scopes     []string           `json:"scopes"`
+}
+
+// McpGrant defines model for McpGrant.
+type McpGrant struct {
+	Credential McpCredential `json:"credential"`
+	Token      string        `json:"token"`
+}
+
+// McpInput defines model for McpInput.
+type McpInput struct {
+	Days   *int32    `json:"days,omitempty"`
+	Name   string    `json:"name"`
+	Scopes *[]string `json:"scopes,omitempty"`
+}
+
+// McpList defines model for McpList.
+type McpList struct {
+	Items []McpCredential `json:"items"`
+}
+
 // Member defines model for Member.
 type Member struct {
 	CreatedAt   time.Time          `json:"createdAt"`
@@ -1961,6 +1990,9 @@ type PutOidcProviderParams struct {
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
 }
 
+// ReadMcpJSONBody defines parameters for ReadMcp.
+type ReadMcpJSONBody = map[string]interface{}
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -2048,6 +2080,9 @@ type JiraCallbackJSONRequestBody = JiraCallback
 // RotateIntegrationJSONRequestBody defines body for RotateIntegration for application/json ContentType.
 type RotateIntegrationJSONRequestBody = IntegrationRotation
 
+// IssueMcpCredentialJSONRequestBody defines body for IssueMcpCredential for application/json ContentType.
+type IssueMcpCredentialJSONRequestBody = McpInput
+
 // AddProjectMemberJSONRequestBody defines body for AddProjectMember for application/json ContentType.
 type AddProjectMemberJSONRequestBody = ProjectMemberAdd
 
@@ -2089,6 +2124,9 @@ type PutLoginPolicyJSONRequestBody = LoginPolicyInput
 
 // PutOidcProviderJSONRequestBody defines body for PutOidcProvider for application/json ContentType.
 type PutOidcProviderJSONRequestBody = OidcProviderInput
+
+// ReadMcpJSONRequestBody defines body for ReadMcp for application/json ContentType.
+type ReadMcpJSONRequestBody = ReadMcpJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -2182,6 +2220,9 @@ type ServerInterface interface {
 	// GetWorkspace One workspace with the caller's role and permissions
 	// (GET /api/v1/workspaces/{workspaceId})
 	GetWorkspace(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
+
+	// (GET /api/v1/workspaces/{workspaceId}/diagnostics)
+	GetDiagnostics(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId)
 	// ListInvitations Pending invitations (tokens are never returned again)
 	// (GET /api/v1/workspaces/{workspaceId}/invitations)
 	ListInvitations(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, params ListInvitationsParams)
@@ -2290,6 +2331,15 @@ type ServerInterface interface {
 
 	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/rotate)
 	RotateIntegration(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, installationId openapi_types.UUID)
+
+	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials)
+	ListMcpCredentials(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId)
+
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials)
+	IssueMcpCredential(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId)
+
+	// (DELETE /api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials/{credentialId})
+	RevokeMcpCredential(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, credentialId openapi_types.UUID)
 	// ListProjectMembers Direct project members
 	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/members)
 	ListProjectMembers(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ListProjectMembersParams)
@@ -2434,6 +2484,9 @@ type ServerInterface interface {
 	// GetReadiness Readiness probe
 	// (GET /health/ready)
 	GetReadiness(w http.ResponseWriter, r *http.Request)
+
+	// (POST /mcp)
+	ReadMcp(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -2612,6 +2665,11 @@ func (_ Unimplemented) ListWorkspaces(w http.ResponseWriter, r *http.Request, pa
 // GetWorkspace One workspace with the caller's role and permissions
 // (GET /api/v1/workspaces/{workspaceId})
 func (_ Unimplemented) GetWorkspace(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/workspaces/{workspaceId}/diagnostics)
+func (_ Unimplemented) GetDiagnostics(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2801,6 +2859,21 @@ func (_ Unimplemented) JiraCallback(w http.ResponseWriter, r *http.Request, work
 
 // (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/rotate)
 func (_ Unimplemented) RotateIntegration(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, installationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials)
+func (_ Unimplemented) ListMcpCredentials(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials)
+func (_ Unimplemented) IssueMcpCredential(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials/{credentialId})
+func (_ Unimplemented) RevokeMcpCredential(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, credentialId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3056,6 +3129,11 @@ func (_ Unimplemented) GetLiveness(w http.ResponseWriter, r *http.Request) {
 // GetReadiness Readiness probe
 // (GET /health/ready)
 func (_ Unimplemented) GetReadiness(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /mcp)
+func (_ Unimplemented) ReadMcp(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3773,6 +3851,32 @@ func (siw *ServerInterfaceWrapper) GetWorkspace(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetWorkspace(w, r, workspaceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDiagnostics operation middleware
+func (siw *ServerInterfaceWrapper) GetDiagnostics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDiagnostics(w, r, workspaceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5534,6 +5638,120 @@ func (siw *ServerInterfaceWrapper) RotateIntegration(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RotateIntegration(w, r, workspaceId, projectId, installationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMcpCredentials operation middleware
+func (siw *ServerInterfaceWrapper) ListMcpCredentials(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMcpCredentials(w, r, workspaceId, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IssueMcpCredential operation middleware
+func (siw *ServerInterfaceWrapper) IssueMcpCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueMcpCredential(w, r, workspaceId, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMcpCredential operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMcpCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "credentialId" -------------
+	var credentialId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "credentialId", chi.URLParam(r, "credentialId"), &credentialId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "credentialId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMcpCredential(w, r, workspaceId, projectId, credentialId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8394,6 +8612,20 @@ func (siw *ServerInterfaceWrapper) GetReadiness(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ReadMcp operation middleware
+func (siw *ServerInterfaceWrapper) ReadMcp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadMcp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -8785,6 +9017,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence/{objectId}", wrapper.DownloadEvidence)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/mcp", wrapper.ReadMcp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/diagnostics", wrapper.GetDiagnostics)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials", wrapper.ListMcpCredentials)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials", wrapper.IssueMcpCredential)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/mcp-credentials/{credentialId}", wrapper.RevokeMcpCredential)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/ci-credentials", wrapper.ListCiCredentials)

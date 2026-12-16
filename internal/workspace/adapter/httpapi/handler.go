@@ -406,3 +406,12 @@ func rootCause(err error) error {
 		err = next
 	}
 }
+func (h *Handler) GetDiagnostics(w http.ResponseWriter, r *http.Request, ws openapi.WorkspaceId) {
+	result, err := h.svc.Diagnostics(r.Context(), caller(r), ws, meta(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpserver.WriteJSON(w, http.StatusOK, result)
+}

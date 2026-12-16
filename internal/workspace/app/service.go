@@ -934,3 +934,19 @@ func (s *Service) BootstrapOwner(ctx context.Context, tx *db.WriteTx, user uuid.
 func (s *Service) ActiveRoles(ctx context.Context, q db.Querier, user uuid.UUID) ([]string, error) {
 	return s.cfg.Repo.ActiveRoles(ctx, q, user)
 }
+func (s *Service) Diagnostics(ctx context.Context, c Caller, ws uuid.UUID, m identity.RequestMeta) (map[string]any, error) {
+	sc, err := s.scope(ws, c.UserID, m)
+	if err != nil {
+		return nil, err
+	}
+	err = s.cfg.Store.Write(ctx, sc, func(ctx context.Context, tx *db.WriteTx) error {
+		if _, e := s.require(ctx, tx, c, "operations.read_diagnostics"); e != nil {
+			return e
+		}
+		return tx.Audit(ctx, audit.Entry{Action: "operations.diagnostics", TargetType: "workspace", TargetID: ws.String(), Outcome: audit.Success})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"ready": s.cfg.Store.Ready(ctx) == nil, "migration": db.LatestMigration()}, nil
+}

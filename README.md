@@ -13,6 +13,8 @@ See [Publishing CI results](examples/ci/README.md) for the JUnit and JSON CLI an
 
 See [Project integrations](examples/integrations/README.md) for signed webhooks and Jira Cloud.
 
+See the [operator runbook](examples/operations/README.md) for installation, recovery, image verification and read-only MCP access.
+
 ## What Qali is for
 
 Qali is designed to help a team:

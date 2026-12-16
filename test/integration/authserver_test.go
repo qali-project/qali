@@ -98,22 +98,28 @@ func newAuthServerWithAttachments(t *testing.T, attachmentOptions func(*attachme
 }
 func newProviderServer(t *testing.T, provider repositoryapp.Provider, attachmentOptions func(*attachmentapp.Config), options ...func(*app.Config)) *authServer {
 	t.Helper()
-	d := migratedDatabase(t)
+	return openFixture(t, migratedDatabase(t), t.TempDir(), fixtureKeys{key32(t), key32(t), key32(t)}, provider, attachmentOptions, options...)
+}
+
+type fixtureKeys struct{ kek, token, password secret.Value }
+
+func openFixture(t *testing.T, d testDatabase, blobDir string, keys fixtureKeys, provider repositoryapp.Provider, attachmentOptions func(*attachmentapp.Config), options ...func(*app.Config)) *authServer {
+	t.Helper()
 	c := clock.NewManual(time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC))
 	store, err := db.Open(t.Context(), d.app, db.Options{Clock: c})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	keyring, err := crypto.NewKeyring(1, map[uint32]secret.Value{1: key32(t)})
+	keyring, err := crypto.NewKeyring(1, map[uint32]secret.Value{1: keys.kek})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokens, err := crypto.NewTokens(1, map[uint32]secret.Value{1: key32(t)})
+	tokens, err := crypto.NewTokens(1, map[uint32]secret.Value{1: keys.token})
 	if err != nil {
 		t.Fatal(err)
 	}
-	passwordPepper := key32(t)
+	passwordPepper := keys.password
 	passwords, err := crypto.NewPasswords(passwordPepper, serverPasswordParams)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +141,6 @@ func newProviderServer(t *testing.T, provider repositoryapp.Provider, attachment
 	workspaces = workspaceapp.New(workspaceapp.Config{
 		Store: store, Repo: workspacepg.Repository{}, Accounts: svc, Tokens: tokens, Clock: c, NewID: uuid.NewV7,
 	})
-	blobDir := t.TempDir()
 	blobs, err := attachmentfs.New(blobDir)
 	if err != nil {
 		t.Fatal(err)

@@ -258,6 +258,22 @@ type QaliLoginThrottle struct {
 	UpdatedAt     time.Time
 }
 
+type QaliMcpCredential struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	Holder      uuid.UUID
+	Name        string
+	Scope       string
+	LookupID    string
+	Verifier    []byte
+	KeyVersion  int32
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
+}
+
 type QaliOidcFlow struct {
 	ID              uuid.UUID
 	LookupID        string

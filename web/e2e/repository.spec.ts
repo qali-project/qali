@@ -223,6 +223,7 @@ test("project, nested suite, case editing, immutable history, search and restore
   }
   await runner.getByRole("button", { name: "Plans and runs" }).press("Enter");
   await expect(runner.getByRole("button", { name: "Integrations", exact: true })).toHaveCount(0);
+  await expect(runner.getByRole("button", { name: "MCP access" })).toHaveCount(0);
   const panel = runner.getByRole("region", { name: "Test runs" });
   await panel.getByRole("button", { name: "Automation", exact: true }).press("Enter");
   await expect(panel.getByText("No automation runs yet.")).toBeVisible();
@@ -307,4 +308,71 @@ test("project, nested suite, case editing, immutable history, search and restore
   await manual.getByLabel("Run source").selectOption("automated");
   await expect(manual.getByText("No matching runs.")).toBeVisible();
   await context.close();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Projects" })
+    .click();
+  await page.getByRole("link", { name: "Open repository MAN" }).click();
+  await page.getByRole("button", { name: "Plans and runs" }).click();
+  await runs.getByRole("button", { name: "Automation", exact: true }).click();
+  await runs.getByLabel("Credential name").fill("Release checks");
+  await runs.getByRole("button", { name: "Issue CI token" }).click();
+  await expect(issued).toHaveValue(/^qali_ci_/);
+  const ci = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+    extraHTTPHeaders: { Authorization: "Bearer " + (await issued.inputValue()) },
+  });
+  const start = await ci.post("/api/v1/automation/runs", {
+    headers: { "Idempotency-Key": "release-start" },
+    data: { name: "Release checks" },
+  });
+  expect(start.status()).toBe(201);
+  const release = (await start.json()) as components["schemas"]["AutomationRun"];
+  expect(
+    (
+      await ci.post(`/api/v1/automation/runs/${release.id}/results`, {
+        headers: { "Idempotency-Key": "release-results" },
+        data: { results: [{ name: "Payment check", status: "passed", durationMs: 15 }] },
+      })
+    ).status(),
+  ).toBe(200);
+  await ci.dispose();
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Run reports" })
+      .getByText(/Release checks/)
+      .first(),
+  ).toBeVisible();
+  await toggle.click();
+  await integration.getByLabel("Webhook HTTPS URL").fill("https://hooks.example.invalid/events");
+  await integration.getByLabel("Signing secret").fill(crypto.randomUUID());
+  await integration.getByRole("button", { name: "Install integration" }).click();
+  await expect(integration.getByText(/hooks.example.invalid/)).toBeVisible();
+  await page.getByRole("button", { name: "MCP access" }).press("Enter");
+  const access = page.getByRole("region", { name: "Read-only MCP" });
+  await access.getByLabel("Token name").fill("Review");
+  await access.getByRole("button", { name: "Issue MCP token" }).press("Enter");
+  const bearer = access.getByLabel("One-time MCP token");
+  await expect(bearer).toHaveValue(/^qali_mcp_/);
+  const reader = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+    extraHTTPHeaders: { Authorization: "Bearer " + (await bearer.inputValue()) },
+  });
+  const read = () =>
+    reader.post("/mcp", {
+      data: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "defects", arguments: {} },
+      },
+    });
+  const defects = await read();
+  expect(defects.status()).toBe(200);
+  expect(await defects.text()).toContain("Cannot pay");
+  await access.getByRole("button", { name: "Revoke Review" }).click();
+  await expect(access.getByText("No active MCP tokens.")).toBeVisible();
+  expect((await read()).status()).toBe(401);
+  await reader.dispose();
 });

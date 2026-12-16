@@ -156,3 +156,26 @@ func exec(ctx context.Context, dsn secret.Value, sql string) error {
 	_, err = conn.Exec(ctx, sql)
 	return err
 }
+
+// RestoreCopy exercises the PostgreSQL tools shipped with the pinned image.
+// Only a freshly allocated test database can be a restore target.
+func (c *Cluster) RestoreCopy(ctx context.Context, source string) (Database, error) {
+	target, err := c.NewDatabase(ctx)
+	if err != nil {
+		return Database{}, err
+	}
+	file := "/tmp/" + target.Name + ".dump"
+	for _, args := range [][]string{
+		{"pg_dump", "-U", "qali_admin", "-Fc", "-f", file, "-d", source},
+		{"pg_restore", "-U", "qali_admin", "--clean", "--if-exists", "--single-transaction", "--exit-on-error", "-d", target.Name, file},
+	} {
+		code, _, e := c.container.Exec(ctx, args)
+		if e != nil {
+			return Database{}, fmt.Errorf("%s failed: %w", args[0], e)
+		}
+		if code != 0 {
+			return Database{}, fmt.Errorf("%s exited with code %d", args[0], code)
+		}
+	}
+	return target, nil
+}
