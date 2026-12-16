@@ -49,6 +49,9 @@ func (s *Service) FileDefect(ctx context.Context, r PlanningRequest, id uuid.UUI
 		if err != nil {
 			return err
 		}
+		if err := s.emit(ctx, tx, r.Project, "defect.created", d.ID); err != nil {
+			return err
+		}
 		return tx.Audit(ctx, audit.Entry{Action: "defect.create", TargetType: "defect", TargetID: d.ID.String(), Outcome: audit.Success})
 	})
 	return d, err
@@ -82,6 +85,9 @@ func (s *Service) ChangeDefect(ctx context.Context, r PlanningRequest, id uuid.U
 		d.State = state
 		d, err = s.cfg.Repo.SaveDefect(ctx, tx, r.Project, d)
 		if err != nil {
+			return err
+		}
+		if err := s.emit(ctx, tx, r.Project, "defect.updated", d.ID); err != nil {
 			return err
 		}
 		return tx.Audit(ctx, audit.Entry{Action: "defect.transition", TargetType: "defect", TargetID: d.ID.String(), Outcome: audit.Success, Metadata: map[string]any{"state": state}})

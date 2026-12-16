@@ -44,6 +44,7 @@ import (
 	"github.com/qali-project/qali/internal/platform/secret"
 	"github.com/qali-project/qali/internal/platform/webui"
 	repositoryhttp "github.com/qali-project/qali/internal/repository/adapter/httpapi"
+	"github.com/qali-project/qali/internal/repository/adapter/outbound"
 	repositorypg "github.com/qali-project/qali/internal/repository/adapter/postgres"
 	repositoryapp "github.com/qali-project/qali/internal/repository/app"
 	workspacehttp "github.com/qali-project/qali/internal/workspace/adapter/httpapi"
@@ -160,7 +161,7 @@ func services(ctx context.Context, cfg config.Config) (deps, error) {
 	ws = workspaceapp.New(workspaceapp.Config{
 		Store: store, Repo: workspacepg.Repository{}, Accounts: svc, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7,
 	})
-	repository := repositoryapp.New(repositoryapp.Config{Jobs: jobs.NewQueue(clock.System{}, uuid.NewV7), Store: store, Repo: repositorypg.Repository{}, Projects: ws, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
+	repository := repositoryapp.New(repositoryapp.Config{Keys: keyring, Provider: outbound.New(), Jobs: jobs.NewQueue(clock.System{}, uuid.NewV7), Store: store, Repo: repositorypg.Repository{}, Projects: ws, Tokens: tokens, Clock: clock.System{}, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
 	blobs, err := attachmentfs.New(cfg.BlobDir)
 	if err != nil {
 		store.Close()
@@ -237,6 +238,9 @@ func run(ctx context.Context, logger *slog.Logger, src config.Source) error {
 		logger.Warn("starting while not ready", "reason", err.Error())
 	}
 	worker := jobs.NewWorker(store, jobs.NewQueue(clock.System{}, uuid.NewV7), jobs.WorkerOptions{Logger: logger})
+	for _, kind := range []string{"integration.send", "integration.sync", "integration.purge"} {
+		worker.Handle(kind, d.repository.ProcessIntegration)
+	}
 	worker.Handle("ci.cleanup", func(ctx context.Context, job jobs.Job) error {
 		if job.WorkspaceID == nil {
 			return errors.New("ci: missing cleanup scope")

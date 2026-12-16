@@ -302,3 +302,64 @@ LEFT JOIN LATERAL (
  ) current_results GROUP BY current_results.status
 ) g ON true
 ORDER BY s.created_at DESC,s.id DESC;
+
+-- name: Installations :many
+SELECT * FROM qali.project_integrations WHERE workspace_id=qali.current_workspace() AND project_id = @project_id ORDER BY kind;
+
+-- name: Installation :one
+SELECT i.* FROM qali.project_integrations i JOIN qali.projects p ON (p.workspace_id,p.id)=(i.workspace_id,i.project_id)
+WHERE i.workspace_id=qali.current_workspace() AND i.project_id = @project_id AND i.kind = @kind AND p.deleted_at IS NULL AND p.archived_at IS NULL;
+
+-- name: AddInstallation :exec
+INSERT INTO qali.project_integrations(workspace_id,project_id,id,kind,sealed) VALUES(qali.current_workspace(),@project_id,@id,@kind,@sealed);
+
+-- name: RotateInstallation :one
+UPDATE qali.project_integrations SET sealed = @sealed, revision=revision+1 WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id RETURNING id;
+
+-- name: RemoveInstallation :one
+DELETE FROM qali.project_integrations WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id RETURNING id;
+
+-- name: QueueHook :one
+INSERT INTO qali.deliveries(workspace_id,project_id,installation_id,id,event,target_id,created_at)
+SELECT i.workspace_id,i.project_id,i.id,@id::uuid,@event::text,@target_id::uuid,@created_at::timestamptz FROM qali.project_integrations i
+WHERE i.workspace_id=qali.current_workspace() AND i.project_id = @project_id AND i.kind='webhook'
+RETURNING id;
+
+-- name: Deliveries :many
+SELECT * FROM qali.deliveries WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND created_at >= @since ORDER BY created_at DESC,id DESC LIMIT 100;
+
+-- name: Delivery :one
+SELECT * FROM qali.deliveries WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id AND generation = @generation AND state IN ('pending','retry');
+
+-- name: SaveDelivery :execrows
+UPDATE qali.deliveries SET state = @state,attempts = @attempts,code = @code
+WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id AND generation = @generation AND state IN ('pending','retry') AND attempts < @attempts;
+
+-- name: ResetDelivery :one
+UPDATE qali.deliveries SET state='pending',attempts=0,code=0,generation=generation+1
+WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND id = @id AND state='dead' RETURNING generation;
+
+-- name: ReserveIssue :exec
+INSERT INTO qali.jira_links(workspace_id,project_id,installation_id,attempt_id,issue_key)
+VALUES(qali.current_workspace(),@project_id,@installation_id,@attempt_id,@issue_key);
+
+-- name: IssueLink :one
+SELECT * FROM qali.jira_links WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND attempt_id = @attempt_id;
+
+-- name: RemoteLink :one
+SELECT * FROM qali.jira_links WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND installation_id = @installation_id AND issue_key = @issue_key;
+
+-- name: UpdateLink :execrows
+UPDATE qali.jira_links SET issue_key = @issue_key,remote_at = @updated::timestamptz
+WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND installation_id = @installation_id AND attempt_id = @attempt_id
+AND (issue_key = @issue_key OR issue_key = @pending::text) AND (remote_at IS NULL OR remote_at < @updated);
+
+-- name: RecordCallback :execrows
+INSERT INTO qali.integration_receipts(workspace_id,project_id,installation_id,id,received_at)
+VALUES(qali.current_workspace(),@project_id,@installation_id,@id,@received_at) ON CONFLICT DO NOTHING;
+
+-- name: PurgeDeliveries :exec
+DELETE FROM qali.deliveries WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND created_at <= @cutoff;
+
+-- name: PurgeCallbacks :exec
+DELETE FROM qali.integration_receipts WHERE workspace_id=qali.current_workspace() AND project_id = @project_id AND received_at <= @cutoff;

@@ -82,7 +82,7 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
       return data;
     },
   });
-  const save = async (operation: () => Promise<void>) => {
+  const save = async (operation: () => Promise<void>, runChange = false) => {
     setBusy(true);
     setError(undefined);
     try {
@@ -90,7 +90,15 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
     } catch (e) {
       setError(e instanceof Error && !(e instanceof TypeError) ? e.message : message(e));
     } finally {
-      await queries.invalidateQueries({ queryKey: ["planning", path] });
+      if (runChange) {
+        await Promise.all([
+          queries.invalidateQueries({ queryKey: ["planning", path, "runs"] }),
+          queries.invalidateQueries({ queryKey: ["planning", path, "reports"] }),
+          queries.invalidateQueries({ queryKey: ["integrations", path] }),
+        ]);
+      } else {
+        await queries.invalidateQueries({ queryKey: ["planning", path] });
+      }
       setBusy(false);
     }
   };
@@ -401,13 +409,13 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
           <div className="actions">
             <button
               disabled={!selection.length || !!environment}
-              onClick={() => void save(() => create("express"))}
+              onClick={() => void save(() => create("express"), true)}
             >
               Start express run
             </button>
             <button
               disabled={!selection.length || !name.trim()}
-              onClick={() => void save(() => create("configured"))}
+              onClick={() => void save(() => create("configured"), true)}
             >
               Create configured run
             </button>
@@ -446,7 +454,7 @@ export default function RunPanel({ path, project }: { path: RepositoryPath; proj
             members={members.items}
             busy={busy}
             onChange={(action, assignment) =>
-              void save(() => change(detail.data, action, assignment))
+              void save(() => change(detail.data, action, assignment), true)
             }
           />
         ))}

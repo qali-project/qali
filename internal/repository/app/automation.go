@@ -93,6 +93,11 @@ func (s *Service) Automate(ctx context.Context, c CIPrincipal, cmd AutomationCom
 		if err := s.scheduleCI(ctx, tx, c.workspace, expires); err != nil {
 			return err
 		}
+		if cmd.Operation == "complete" {
+			if err := s.emit(ctx, tx, c.project, "automation.completed", run); err != nil {
+				return err
+			}
+		}
 		return tx.Audit(ctx, audit.Entry{Action: "automation." + cmd.Operation, TargetType: "automation_run", TargetID: run.String(), Outcome: audit.Success})
 	})
 	return out, err

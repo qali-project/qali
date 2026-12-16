@@ -63,6 +63,8 @@ func reply(w http.ResponseWriter, status int, v int32, body any) {
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	status, code := http.StatusInternalServerError, "internal_error"
 	switch {
+	case errors.Is(err, app.ErrProvider):
+		status, code = http.StatusBadGateway, "provider_unavailable"
 	case errors.Is(err, context.Canceled):
 		status, code = httpserver.StatusClientClosedRequest, "request_canceled"
 	case errors.Is(err, app.ErrNotFound), errors.Is(err, workspace.ErrNotFound), errors.Is(err, db.ErrNotFound):

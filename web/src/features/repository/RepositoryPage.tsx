@@ -13,6 +13,7 @@ import { ProjectSettings } from "./ProjectSettings";
 
 import { repositoryMessage, type Suite, type TestCase, type RepositoryPath } from "./repository";
 
+const Integrations = lazy(() => import("./Integrations"));
 const RunPanel = lazy(() => import("./RunPanel"));
 
 export function RepositoryPage() {
@@ -145,6 +146,9 @@ function Repository({ path, project }: { path: RepositoryPath; project: Project 
       </p>
       {project.description && <p style={{ whiteSpace: "pre-wrap" }}>{project.description}</p>}
       <ProjectSettings project={project} path={path} />
+      <Suspense fallback={null}>
+        <Integrations key={project.id} path={path} />
+      </Suspense>
       {can(project, "reports.read") && <Reports key={project.id} path={path} project={project} />}
       {can(project, "runs.read") && (
         <>

@@ -659,11 +659,14 @@ type AttemptStatus string
 
 // AttemptDetail defines model for AttemptDetail.
 type AttemptDetail struct {
-	Attempt   Attempt `json:"attempt"`
-	CanAttach bool    `json:"canAttach"`
-	CanChange bool    `json:"canChange"`
-	CanFile   bool    `json:"canFile"`
-	Defect    *Defect `json:"defect,omitempty"`
+	Attempt     Attempt `json:"attempt"`
+	CanAttach   bool    `json:"canAttach"`
+	CanChange   bool    `json:"canChange"`
+	CanFile     bool    `json:"canFile"`
+	CanLink     *bool   `json:"canLink,omitempty"`
+	Defect      *Defect `json:"defect,omitempty"`
+	JiraKey     *string `json:"jiraKey,omitempty"`
+	JiraPending *bool   `json:"jiraPending,omitempty"`
 }
 
 // AuthMethodOidc defines model for AuthMethodOidc.
@@ -903,6 +906,16 @@ type DefectInput struct {
 	Title string `json:"title"`
 }
 
+// DeliveryView defines model for DeliveryView.
+type DeliveryView struct {
+	Attempts  int                `json:"attempts"`
+	Code      int                `json:"code"`
+	CreatedAt time.Time          `json:"createdAt"`
+	Event     string             `json:"event"`
+	Id        openapi_types.UUID `json:"id"`
+	State     string             `json:"state"`
+}
+
 // EnrollmentResult defines model for EnrollmentResult.
 type EnrollmentResult struct {
 	RecoveryCodes []string `json:"recoveryCodes"`
@@ -930,6 +943,36 @@ type ExecutionProgress struct {
 	BasisPoints int32 `json:"basisPoints"`
 	DurationMs  int64 `json:"durationMs"`
 	Executed    int32 `json:"executed"`
+}
+
+// InstallationInput defines model for InstallationInput.
+type InstallationInput struct {
+	CallbackKey *string `json:"callbackKey,omitempty"`
+	Destination string  `json:"destination"`
+	IssueType   *string `json:"issueType,omitempty"`
+	Kind        string  `json:"kind"`
+	ProjectKey  *string `json:"projectKey,omitempty"`
+	Secret      *string `json:"secret,omitempty"`
+}
+
+// InstallationView defines model for InstallationView.
+type InstallationView struct {
+	Host       string             `json:"host"`
+	Id         openapi_types.UUID `json:"id"`
+	Kind       string             `json:"kind"`
+	ProjectKey string             `json:"projectKey"`
+}
+
+// IntegrationHistory defines model for IntegrationHistory.
+type IntegrationHistory struct {
+	Deliveries    []DeliveryView     `json:"deliveries"`
+	Installations []InstallationView `json:"installations"`
+}
+
+// IntegrationRotation defines model for IntegrationRotation.
+type IntegrationRotation struct {
+	CallbackKey *string `json:"callbackKey,omitempty"`
+	Secret      *string `json:"secret,omitempty"`
 }
 
 // InvitableRole Any role except owner (ownership is never granted by invitation).
@@ -991,6 +1034,25 @@ type InvitationPreview struct {
 // InvitationToken defines model for InvitationToken.
 type InvitationToken struct {
 	Token string `json:"token"`
+}
+
+// JiraCallback defines model for JiraCallback.
+type JiraCallback struct {
+	DeliveryId     openapi_types.UUID `json:"deliveryId"`
+	InstallationId openapi_types.UUID `json:"installationId"`
+	IssueKey       string             `json:"issueKey"`
+}
+
+// JiraCommand defines model for JiraCommand.
+type JiraCommand struct {
+	Action   string  `json:"action"`
+	IssueKey *string `json:"issueKey,omitempty"`
+}
+
+// JiraIssue defines model for JiraIssue.
+type JiraIssue struct {
+	IssueKey string `json:"issueKey"`
+	State    string `json:"state"`
 }
 
 // Liveness defines model for Liveness.
@@ -1965,6 +2027,9 @@ type FileDefectJSONRequestBody = DefectInput
 // ChangeDefectJSONRequestBody defines body for ChangeDefect for application/json ContentType.
 type ChangeDefectJSONRequestBody = DefectChange
 
+// JiraIssueJSONRequestBody defines body for JiraIssue for application/json ContentType.
+type JiraIssueJSONRequestBody = JiraCommand
+
 // IssueCiCredentialJSONRequestBody defines body for IssueCiCredential for application/json ContentType.
 type IssueCiCredentialJSONRequestBody = CiInput
 
@@ -1973,6 +2038,15 @@ type CreateEnvironmentJSONRequestBody = EnvironmentInput
 
 // ReplaceEnvironmentJSONRequestBody defines body for ReplaceEnvironment for application/json ContentType.
 type ReplaceEnvironmentJSONRequestBody = EnvironmentInput
+
+// InstallIntegrationJSONRequestBody defines body for InstallIntegration for application/json ContentType.
+type InstallIntegrationJSONRequestBody = InstallationInput
+
+// JiraCallbackJSONRequestBody defines body for JiraCallback for application/json ContentType.
+type JiraCallbackJSONRequestBody = JiraCallback
+
+// RotateIntegrationJSONRequestBody defines body for RotateIntegration for application/json ContentType.
+type RotateIntegrationJSONRequestBody = IntegrationRotation
 
 // AddProjectMemberJSONRequestBody defines body for AddProjectMember for application/json ContentType.
 type AddProjectMemberJSONRequestBody = ProjectMemberAdd
@@ -2160,6 +2234,9 @@ type ServerInterface interface {
 	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/evidence/{objectId})
 	DownloadEvidence(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID, objectId openapi_types.UUID)
 
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/jira)
+	JiraIssue(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID)
+
 	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/automation-results/{resultId}/artifact)
 	DownloadArtifact(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, resultId openapi_types.UUID)
 
@@ -2195,6 +2272,24 @@ type ServerInterface interface {
 
 	// (PUT /api/v1/workspaces/{workspaceId}/projects/{projectId}/environments/{environmentId})
 	ReplaceEnvironment(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, environmentId openapi_types.UUID, params ReplaceEnvironmentParams)
+
+	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations)
+	ListIntegrations(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId)
+
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations)
+	InstallIntegration(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId)
+
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/deliveries/{deliveryId}/retry)
+	RetryDelivery(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, deliveryId openapi_types.UUID)
+
+	// (DELETE /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId})
+	RemoveIntegration(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, installationId openapi_types.UUID)
+
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/callback)
+	JiraCallback(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, installationId openapi_types.UUID)
+
+	// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/rotate)
+	RotateIntegration(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, installationId openapi_types.UUID)
 	// ListProjectMembers Direct project members
 	// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/members)
 	ListProjectMembers(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, params ListProjectMembersParams)
@@ -2614,6 +2709,11 @@ func (_ Unimplemented) DownloadEvidence(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/jira)
+func (_ Unimplemented) JiraIssue(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, attemptId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/automation-results/{resultId}/artifact)
 func (_ Unimplemented) DownloadArtifact(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, resultId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2671,6 +2771,36 @@ func (_ Unimplemented) GetEnvironment(w http.ResponseWriter, r *http.Request, wo
 
 // (PUT /api/v1/workspaces/{workspaceId}/projects/{projectId}/environments/{environmentId})
 func (_ Unimplemented) ReplaceEnvironment(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, environmentId openapi_types.UUID, params ReplaceEnvironmentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations)
+func (_ Unimplemented) ListIntegrations(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations)
+func (_ Unimplemented) InstallIntegration(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/deliveries/{deliveryId}/retry)
+func (_ Unimplemented) RetryDelivery(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, deliveryId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId})
+func (_ Unimplemented) RemoveIntegration(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, installationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/callback)
+func (_ Unimplemented) JiraCallback(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, installationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/rotate)
+func (_ Unimplemented) RotateIntegration(w http.ResponseWriter, r *http.Request, workspaceId WorkspaceId, projectId ProjectId, installationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4505,6 +4635,50 @@ func (siw *ServerInterfaceWrapper) DownloadEvidence(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// JiraIssue operation middleware
+func (siw *ServerInterfaceWrapper) JiraIssue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "attemptId" -------------
+	var attemptId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "attemptId", chi.URLParam(r, "attemptId"), &attemptId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "attemptId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JiraIssue(w, r, workspaceId, projectId, attemptId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DownloadArtifact operation middleware
 func (siw *ServerInterfaceWrapper) DownloadArtifact(w http.ResponseWriter, r *http.Request) {
 
@@ -5114,6 +5288,252 @@ func (siw *ServerInterfaceWrapper) ReplaceEnvironment(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplaceEnvironment(w, r, workspaceId, projectId, environmentId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIntegrations operation middleware
+func (siw *ServerInterfaceWrapper) ListIntegrations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIntegrations(w, r, workspaceId, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InstallIntegration operation middleware
+func (siw *ServerInterfaceWrapper) InstallIntegration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InstallIntegration(w, r, workspaceId, projectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryDelivery operation middleware
+func (siw *ServerInterfaceWrapper) RetryDelivery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "deliveryId" -------------
+	var deliveryId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deliveryId", chi.URLParam(r, "deliveryId"), &deliveryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deliveryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryDelivery(w, r, workspaceId, projectId, deliveryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveIntegration operation middleware
+func (siw *ServerInterfaceWrapper) RemoveIntegration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "installationId" -------------
+	var installationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installationId", chi.URLParam(r, "installationId"), &installationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveIntegration(w, r, workspaceId, projectId, installationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// JiraCallback operation middleware
+func (siw *ServerInterfaceWrapper) JiraCallback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "installationId" -------------
+	var installationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installationId", chi.URLParam(r, "installationId"), &installationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.JiraCallback(w, r, workspaceId, projectId, installationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotateIntegration operation middleware
+func (siw *ServerInterfaceWrapper) RotateIntegration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "workspaceId" -------------
+	var workspaceId WorkspaceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "workspaceId", chi.URLParam(r, "workspaceId"), &workspaceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workspaceId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "projectId" -------------
+	var projectId ProjectId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "projectId", chi.URLParam(r, "projectId"), &projectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "projectId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "installationId" -------------
+	var installationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "installationId", chi.URLParam(r, "installationId"), &installationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "installationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotateIntegration(w, r, workspaceId, projectId, installationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8377,6 +8797,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/ci-credentials/{credentialId}", wrapper.RevokeCiCredential)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations", wrapper.ListIntegrations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations", wrapper.InstallIntegration)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}", wrapper.RemoveIntegration)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/rotate", wrapper.RotateIntegration)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/deliveries/{deliveryId}/retry", wrapper.RetryDelivery)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/jira", wrapper.JiraIssue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/callback", wrapper.JiraCallback)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/workspaces/{workspaceId}/projects/{projectId}/reports", wrapper.ListReports)

@@ -162,6 +162,20 @@ type QaliDefect struct {
 	CreatedAt   time.Time
 }
 
+type QaliDelivery struct {
+	WorkspaceID    uuid.UUID
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	ID             uuid.UUID
+	Event          string
+	TargetID       uuid.UUID
+	CreatedAt      time.Time
+	State          string
+	Attempts       int32
+	Code           int32
+	Generation     int32
+}
+
 type QaliEncryptionKey struct {
 	ID         string
 	Scope      string
@@ -178,6 +192,14 @@ type QaliInstallation struct {
 	PrimaryWorkspaceID uuid.UUID
 	LocalLoginEnabled  bool
 	LoginPolicyVersion int32
+}
+
+type QaliIntegrationReceipt struct {
+	WorkspaceID    uuid.UUID
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	ID             uuid.UUID
+	ReceivedAt     time.Time
 }
 
 type QaliInvitation struct {
@@ -199,6 +221,15 @@ type QaliInvitation struct {
 type QaliInvitationLookup struct {
 	LookupID    string
 	WorkspaceID uuid.UUID
+}
+
+type QaliJiraLink struct {
+	WorkspaceID    uuid.UUID
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	AttemptID      uuid.UUID
+	IssueKey       string
+	RemoteAt       *time.Time
 }
 
 type QaliJob struct {
@@ -286,6 +317,15 @@ type QaliProject struct {
 	Description string
 	ArchivedAt  *time.Time
 	DeletedAt   *time.Time
+}
+
+type QaliProjectIntegration struct {
+	WorkspaceID uuid.UUID
+	ProjectID   uuid.UUID
+	ID          uuid.UUID
+	Kind        string
+	Sealed      []byte
+	Revision    int32
 }
 
 type QaliProjectMember struct {

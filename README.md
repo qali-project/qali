@@ -11,6 +11,8 @@ proprietary cloud service.
 
 See [Publishing CI results](examples/ci/README.md) for the JUnit and JSON CLI and pipeline examples.
 
+See [Project integrations](examples/integrations/README.md) for signed webhooks and Jira Cloud.
+
 ## What Qali is for
 
 Qali is designed to help a team:

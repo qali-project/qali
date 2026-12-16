@@ -1,3 +1,4 @@
+import { JiraActions } from "./Integrations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { components } from "../../generated/api";
@@ -52,7 +53,11 @@ function Entry({ path, runId, item }: Props) {
     },
     onSuccess: async () => {
       retry.current = null;
-      await queries.invalidateQueries({ queryKey: ["run", path, runId] });
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: ["run", path, runId] }),
+        queries.invalidateQueries({ queryKey: ["integrations", path] }),
+        queries.invalidateQueries({ queryKey: ["planning", path, "reports"] }),
+      ]);
     },
   });
   const change = (i: number, patch: Partial<Step>) => {
@@ -201,6 +206,7 @@ function Attempt({
   refresh: () => Promise<void>;
 }) {
   const { client } = useAuth();
+  const queries = useQueryClient();
   const { attempt, defect: issue } = detail;
   const target = { ...path, attemptId: attempt.id };
   const [title, setTitle] = useState("");
@@ -224,7 +230,13 @@ function Attempt({
         : await client.POST(defect, { params: { path: target }, body: { title } });
       if (!response.data) throw new Error("Defect request failed", { cause: response.error });
     },
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await Promise.all([
+        refresh(),
+        queries.invalidateQueries({ queryKey: ["integrations", path] }),
+        queries.invalidateQueries({ queryKey: ["planning", path, "reports"] }),
+      ]);
+    },
   });
   const upload = useMutation({
     mutationFn: async (f: File) => {
@@ -275,6 +287,7 @@ function Attempt({
           {issue.title} · {issue.state}
         </p>
       )}
+      {issue && detail.canLink && <JiraActions path={path} detail={detail} refresh={refresh} />}
       {detail.canFile && (
         <label>
           Defect title

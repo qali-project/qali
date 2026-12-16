@@ -236,6 +236,11 @@ func (s *Service) ChangeRun(ctx context.Context, r PlanningRequest, id uuid.UUID
 			}
 			a.decorateRun(&out)
 		}
+		if in.Action == "transition" && in.State == "completed" {
+			if err := s.emit(ctx, tx, r.Project, "run.completed", id); err != nil {
+				return err
+			}
+		}
 		return tx.Audit(ctx, audit.Entry{Action: "run." + in.Action, TargetType: "run", TargetID: id.String(), Outcome: audit.Success, Metadata: metadata})
 	})
 	return out, err

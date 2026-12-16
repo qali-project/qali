@@ -23,6 +23,8 @@ import (
 )
 
 type Config struct {
+	Keys     *crypto.Keyring
+	Provider Provider
 	Jobs     *jobs.Queue
 	Store    *db.Store
 	Repo     Repository

@@ -30,11 +30,14 @@ type Attempt struct {
 }
 
 type AttemptDetail struct {
-	Attempt   Attempt `json:"attempt"`
-	Defect    *Defect `json:"defect,omitempty"`
-	CanAttach bool    `json:"canAttach"`
-	CanFile   bool    `json:"canFile"`
-	CanChange bool    `json:"canChange"`
+	CanLink     bool    `json:"canLink,omitempty"`
+	JiraKey     string  `json:"jiraKey,omitempty"`
+	JiraPending bool    `json:"jiraPending,omitempty"`
+	Attempt     Attempt `json:"attempt"`
+	Defect      *Defect `json:"defect,omitempty"`
+	CanAttach   bool    `json:"canAttach"`
+	CanFile     bool    `json:"canFile"`
+	CanChange   bool    `json:"canChange"`
 }
 
 type ExecutionRepository interface {
@@ -140,6 +143,9 @@ func (s *Service) SubmitAttempt(ctx context.Context, r PlanningRequest, runID, c
 		if _, _, err := s.cfg.Jobs.Enqueue(ctx, tx, jobs.EnqueueParams{Kind: "results.expire_keys", WorkspaceID: &r.Workspace, RunAt: expires}); err != nil {
 			return err
 		}
+		if err := s.emit(ctx, tx, r.Project, "result.submitted", id); err != nil {
+			return err
+		}
 		return tx.Audit(ctx, audit.Entry{Action: "result.submit", TargetType: "result", TargetID: id.String(), Outcome: audit.Success})
 	})
 	return out, err
@@ -169,6 +175,25 @@ func (s *Service) GetAttempt(ctx context.Context, r PlanningRequest, runID, case
 			return err
 		}
 		out.Defect = &d
+		if jiraAccess(a) == nil {
+			_, e := s.cfg.Repo.Installation(ctx, q, r.Project, "jira")
+			if e != nil && !errors.Is(e, db.ErrNotFound) {
+				return e
+			}
+			out.CanLink = e == nil
+			if out.CanLink {
+				link, e := s.cfg.Repo.IssueLink(ctx, q, r.Project, out.Attempt.ID)
+				if e != nil && !errors.Is(e, db.ErrNotFound) {
+					return e
+				}
+				if e == nil {
+					out.JiraPending = link.IssueKey == pendingKey(out.Attempt.ID)
+					if !out.JiraPending {
+						out.JiraKey = link.IssueKey
+					}
+				}
+			}
+		}
 		out.CanChange = writable(a.project) == nil && a.require("defects.update", d.CreatedBy) == nil
 		return nil
 	})

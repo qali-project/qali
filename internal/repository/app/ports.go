@@ -86,6 +86,7 @@ type RevisionAssets interface {
 	Copy(context.Context, db.Querier, uuid.UUID, uuid.UUID, int32, int32) error
 }
 type Repository interface {
+	IntegrationRepository
 	AutomationRepository
 	ReportRows(context.Context, db.Querier, uuid.UUID, ReportQuery) ([]ReportRow, error)
 	PlanningRepository

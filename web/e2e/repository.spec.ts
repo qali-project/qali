@@ -45,6 +45,29 @@ test("project, nested suite, case editing, immutable history, search and restore
   await page.getByRole("button", { name: "Save case" }).click();
   await expect(page.getByText("WEB-1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Plans and runs" }).click();
+  const toggle = page.getByRole("button", { name: "Integrations", exact: true });
+  await toggle.press("Enter");
+  const integration = page.getByRole("region", { name: "Project integrations" });
+  await integration.getByLabel("Webhook HTTPS URL").fill("https://hooks.example.org/events");
+  await integration.getByLabel("Signing secret").fill(crypto.randomUUID());
+  await integration.getByRole("button", { name: "Install integration" }).press("Enter");
+  await expect(integration.getByText(/hooks.example.org/)).toBeVisible();
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('[aria-label="Project integrations"]')
+        .withTags(["wcag2a", "wcag2aa", "wcag22aa"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await integration.getByRole("button", { name: "Rotate webhook secret" }).click();
+  await integration.getByLabel("Signing secret").fill(crypto.randomUUID());
+  await integration.getByRole("button", { name: "Confirm rotation" }).click();
+  await expect(integration.getByRole("button", { name: "Install integration" })).toBeVisible();
+  await integration.getByRole("button", { name: "Remove webhook" }).click();
+  await integration.getByRole("button", { name: "Confirm removal" }).press("Enter");
+  await expect(integration.getByText("No integrations installed.")).toBeVisible();
+  await toggle.click();
   const runs = page.getByRole("region", { name: "Test runs" });
   await runs.getByRole("button", { name: "Automation", exact: true }).click();
   await runs.getByLabel("Credential name").fill("Nightly");
@@ -199,6 +222,7 @@ test("project, nested suite, case editing, immutable history, search and restore
     await runner.getByRole("button", { name: "Close case" }).press("Enter");
   }
   await runner.getByRole("button", { name: "Plans and runs" }).press("Enter");
+  await expect(runner.getByRole("button", { name: "Integrations", exact: true })).toHaveCount(0);
   const panel = runner.getByRole("region", { name: "Test runs" });
   await panel.getByRole("button", { name: "Automation", exact: true }).press("Enter");
   await expect(panel.getByText("No automation runs yet.")).toBeVisible();

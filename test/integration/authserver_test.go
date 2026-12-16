@@ -94,6 +94,9 @@ func newAuthServer(t *testing.T, options ...func(*app.Config)) *authServer {
 	return newAuthServerWithAttachments(t, nil, options...)
 }
 func newAuthServerWithAttachments(t *testing.T, attachmentOptions func(*attachmentapp.Config), options ...func(*app.Config)) *authServer {
+	return newProviderServer(t, nil, attachmentOptions, options...)
+}
+func newProviderServer(t *testing.T, provider repositoryapp.Provider, attachmentOptions func(*attachmentapp.Config), options ...func(*app.Config)) *authServer {
 	t.Helper()
 	d := migratedDatabase(t)
 	c := clock.NewManual(time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC))
@@ -142,7 +145,7 @@ func newAuthServerWithAttachments(t *testing.T, attachmentOptions func(*attachme
 			t.Error(err)
 		}
 	})
-	cases := repositoryapp.New(repositoryapp.Config{Jobs: jobs.NewQueue(c, uuid.NewV7), Store: store, Repo: repositorypg.Repository{}, Projects: workspaces, Tokens: tokens, Clock: c, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
+	cases := repositoryapp.New(repositoryapp.Config{Keys: keyring, Provider: provider, Jobs: jobs.NewQueue(c, uuid.NewV7), Store: store, Repo: repositorypg.Repository{}, Projects: workspaces, Tokens: tokens, Clock: c, NewID: uuid.NewV7, Assets: attachmentpg.Repository{}})
 	attachmentCfg := attachmentapp.Config{Store: store, Repo: attachmentpg.Repository{}, Blobs: blobs, Cases: cases, Keys: keyring, Clock: c, NewID: uuid.NewV7, Jobs: jobs.NewQueue(c, uuid.NewV7), Logger: logger}
 	if attachmentOptions != nil {
 		attachmentOptions(&attachmentCfg)

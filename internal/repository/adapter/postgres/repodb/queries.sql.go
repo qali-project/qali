@@ -91,6 +91,27 @@ func (q *Queries) AddCIRoute(ctx context.Context, lookupID string) error {
 	return err
 }
 
+const addInstallation = `-- name: AddInstallation :exec
+INSERT INTO qali.project_integrations(workspace_id,project_id,id,kind,sealed) VALUES(qali.current_workspace(),$1,$2,$3,$4)
+`
+
+type AddInstallationParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+	Kind      string
+	Sealed    []byte
+}
+
+func (q *Queries) AddInstallation(ctx context.Context, arg AddInstallationParams) error {
+	_, err := q.db.Exec(ctx, addInstallation,
+		arg.ProjectID,
+		arg.ID,
+		arg.Kind,
+		arg.Sealed,
+	)
+	return err
+}
+
 const assignRunCase = `-- name: AssignRunCase :execrows
 UPDATE qali.run_cases SET assignee_id=$1
 WHERE workspace_id=qali.current_workspace() AND project_id=$2
@@ -535,6 +556,76 @@ func (q *Queries) CurrentSelection(ctx context.Context, arg CurrentSelectionPara
 	return items, nil
 }
 
+const deliveries = `-- name: Deliveries :many
+SELECT workspace_id, project_id, installation_id, id, event, target_id, created_at, state, attempts, code, generation FROM qali.deliveries WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND created_at >= $2 ORDER BY created_at DESC,id DESC LIMIT 100
+`
+
+type DeliveriesParams struct {
+	ProjectID uuid.UUID
+	Since     time.Time
+}
+
+func (q *Queries) Deliveries(ctx context.Context, arg DeliveriesParams) ([]QaliDelivery, error) {
+	rows, err := q.db.Query(ctx, deliveries, arg.ProjectID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QaliDelivery
+	for rows.Next() {
+		var i QaliDelivery
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.InstallationID,
+			&i.ID,
+			&i.Event,
+			&i.TargetID,
+			&i.CreatedAt,
+			&i.State,
+			&i.Attempts,
+			&i.Code,
+			&i.Generation,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const delivery = `-- name: Delivery :one
+SELECT workspace_id, project_id, installation_id, id, event, target_id, created_at, state, attempts, code, generation FROM qali.deliveries WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND id = $2 AND generation = $3 AND state IN ('pending','retry')
+`
+
+type DeliveryParams struct {
+	ProjectID  uuid.UUID
+	ID         uuid.UUID
+	Generation int32
+}
+
+func (q *Queries) Delivery(ctx context.Context, arg DeliveryParams) (QaliDelivery, error) {
+	row := q.db.QueryRow(ctx, delivery, arg.ProjectID, arg.ID, arg.Generation)
+	var i QaliDelivery
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.InstallationID,
+		&i.ID,
+		&i.Event,
+		&i.TargetID,
+		&i.CreatedAt,
+		&i.State,
+		&i.Attempts,
+		&i.Code,
+		&i.Generation,
+	)
+	return i, err
+}
+
 const expireCI = `-- name: ExpireCI :exec
 UPDATE qali.ci_credentials SET verifier=NULL
 WHERE workspace_id=qali.current_workspace() AND expires_at <= $1 AND verifier IS NOT NULL
@@ -906,6 +997,84 @@ func (q *Queries) InsertTemplate(ctx context.Context, arg InsertTemplateParams) 
 	return i, err
 }
 
+const installation = `-- name: Installation :one
+SELECT i.workspace_id, i.project_id, i.id, i.kind, i.sealed, i.revision FROM qali.project_integrations i JOIN qali.projects p ON (p.workspace_id,p.id)=(i.workspace_id,i.project_id)
+WHERE i.workspace_id=qali.current_workspace() AND i.project_id = $1 AND i.kind = $2 AND p.deleted_at IS NULL AND p.archived_at IS NULL
+`
+
+type InstallationParams struct {
+	ProjectID uuid.UUID
+	Kind      string
+}
+
+func (q *Queries) Installation(ctx context.Context, arg InstallationParams) (QaliProjectIntegration, error) {
+	row := q.db.QueryRow(ctx, installation, arg.ProjectID, arg.Kind)
+	var i QaliProjectIntegration
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.ID,
+		&i.Kind,
+		&i.Sealed,
+		&i.Revision,
+	)
+	return i, err
+}
+
+const installations = `-- name: Installations :many
+SELECT workspace_id, project_id, id, kind, sealed, revision FROM qali.project_integrations WHERE workspace_id=qali.current_workspace() AND project_id = $1 ORDER BY kind
+`
+
+func (q *Queries) Installations(ctx context.Context, projectID uuid.UUID) ([]QaliProjectIntegration, error) {
+	rows, err := q.db.Query(ctx, installations, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []QaliProjectIntegration
+	for rows.Next() {
+		var i QaliProjectIntegration
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.ProjectID,
+			&i.ID,
+			&i.Kind,
+			&i.Sealed,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const issueLink = `-- name: IssueLink :one
+SELECT workspace_id, project_id, installation_id, attempt_id, issue_key, remote_at FROM qali.jira_links WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND attempt_id = $2
+`
+
+type IssueLinkParams struct {
+	ProjectID uuid.UUID
+	AttemptID uuid.UUID
+}
+
+func (q *Queries) IssueLink(ctx context.Context, arg IssueLinkParams) (QaliJiraLink, error) {
+	row := q.db.QueryRow(ctx, issueLink, arg.ProjectID, arg.AttemptID)
+	var i QaliJiraLink
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.InstallationID,
+		&i.AttemptID,
+		&i.IssueKey,
+		&i.RemoteAt,
+	)
+	return i, err
+}
+
 const listCI = `-- name: ListCI :many
 SELECT id, workspace_id, project_id, holder, name, scopes, lookup_id, verifier, key_version, created_at, expires_at, last_used_at, revoked_at FROM qali.ci_credentials WHERE workspace_id=qali.current_workspace() AND project_id = $1
 AND revoked_at IS NULL AND expires_at > $2 ORDER BY created_at DESC LIMIT 100
@@ -989,6 +1158,62 @@ func (q *Queries) NextNumber(ctx context.Context, projectID uuid.UUID) (int64, e
 	return last_number, err
 }
 
+const purgeCallbacks = `-- name: PurgeCallbacks :exec
+DELETE FROM qali.integration_receipts WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND received_at <= $2
+`
+
+type PurgeCallbacksParams struct {
+	ProjectID uuid.UUID
+	Cutoff    time.Time
+}
+
+func (q *Queries) PurgeCallbacks(ctx context.Context, arg PurgeCallbacksParams) error {
+	_, err := q.db.Exec(ctx, purgeCallbacks, arg.ProjectID, arg.Cutoff)
+	return err
+}
+
+const purgeDeliveries = `-- name: PurgeDeliveries :exec
+DELETE FROM qali.deliveries WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND created_at <= $2
+`
+
+type PurgeDeliveriesParams struct {
+	ProjectID uuid.UUID
+	Cutoff    time.Time
+}
+
+func (q *Queries) PurgeDeliveries(ctx context.Context, arg PurgeDeliveriesParams) error {
+	_, err := q.db.Exec(ctx, purgeDeliveries, arg.ProjectID, arg.Cutoff)
+	return err
+}
+
+const queueHook = `-- name: QueueHook :one
+INSERT INTO qali.deliveries(workspace_id,project_id,installation_id,id,event,target_id,created_at)
+SELECT i.workspace_id,i.project_id,i.id,$1::uuid,$2::text,$3::uuid,$4::timestamptz FROM qali.project_integrations i
+WHERE i.workspace_id=qali.current_workspace() AND i.project_id = $5 AND i.kind='webhook'
+RETURNING id
+`
+
+type QueueHookParams struct {
+	ID        uuid.UUID
+	Event     string
+	TargetID  uuid.UUID
+	CreatedAt time.Time
+	ProjectID uuid.UUID
+}
+
+func (q *Queries) QueueHook(ctx context.Context, arg QueueHookParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, queueHook,
+		arg.ID,
+		arg.Event,
+		arg.TargetID,
+		arg.CreatedAt,
+		arg.ProjectID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const readAttempt = `-- name: ReadAttempt :one
 SELECT id, workspace_id, project_id, run_id, case_id, seq, status, duration_ms, comment, steps, created_by, created_at FROM qali.result_attempts WHERE workspace_id=qali.current_workspace()
  AND project_id = $1 AND run_id = $2 AND case_id = $3 AND seq = $4
@@ -1024,6 +1249,71 @@ func (q *Queries) ReadAttempt(ctx context.Context, arg ReadAttemptParams) (QaliR
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const recordCallback = `-- name: RecordCallback :execrows
+INSERT INTO qali.integration_receipts(workspace_id,project_id,installation_id,id,received_at)
+VALUES(qali.current_workspace(),$1,$2,$3,$4) ON CONFLICT DO NOTHING
+`
+
+type RecordCallbackParams struct {
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	ID             uuid.UUID
+	ReceivedAt     time.Time
+}
+
+func (q *Queries) RecordCallback(ctx context.Context, arg RecordCallbackParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordCallback,
+		arg.ProjectID,
+		arg.InstallationID,
+		arg.ID,
+		arg.ReceivedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const remoteLink = `-- name: RemoteLink :one
+SELECT workspace_id, project_id, installation_id, attempt_id, issue_key, remote_at FROM qali.jira_links WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND installation_id = $2 AND issue_key = $3
+`
+
+type RemoteLinkParams struct {
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	IssueKey       string
+}
+
+func (q *Queries) RemoteLink(ctx context.Context, arg RemoteLinkParams) (QaliJiraLink, error) {
+	row := q.db.QueryRow(ctx, remoteLink, arg.ProjectID, arg.InstallationID, arg.IssueKey)
+	var i QaliJiraLink
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.InstallationID,
+		&i.AttemptID,
+		&i.IssueKey,
+		&i.RemoteAt,
+	)
+	return i, err
+}
+
+const removeInstallation = `-- name: RemoveInstallation :one
+DELETE FROM qali.project_integrations WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND id = $2 RETURNING id
+`
+
+type RemoveInstallationParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) RemoveInstallation(ctx context.Context, arg RemoveInstallationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, removeInstallation, arg.ProjectID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const replayAttempt = `-- name: ReplayAttempt :one
@@ -1170,6 +1460,45 @@ func (q *Queries) ReportPage(ctx context.Context, arg ReportPageParams) ([]Repor
 	return items, nil
 }
 
+const reserveIssue = `-- name: ReserveIssue :exec
+INSERT INTO qali.jira_links(workspace_id,project_id,installation_id,attempt_id,issue_key)
+VALUES(qali.current_workspace(),$1,$2,$3,$4)
+`
+
+type ReserveIssueParams struct {
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	AttemptID      uuid.UUID
+	IssueKey       string
+}
+
+func (q *Queries) ReserveIssue(ctx context.Context, arg ReserveIssueParams) error {
+	_, err := q.db.Exec(ctx, reserveIssue,
+		arg.ProjectID,
+		arg.InstallationID,
+		arg.AttemptID,
+		arg.IssueKey,
+	)
+	return err
+}
+
+const resetDelivery = `-- name: ResetDelivery :one
+UPDATE qali.deliveries SET state='pending',attempts=0,code=0,generation=generation+1
+WHERE workspace_id=qali.current_workspace() AND project_id = $1 AND id = $2 AND state='dead' RETURNING generation
+`
+
+type ResetDeliveryParams struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) ResetDelivery(ctx context.Context, arg ResetDeliveryParams) (int32, error) {
+	row := q.db.QueryRow(ctx, resetDelivery, arg.ProjectID, arg.ID)
+	var generation int32
+	err := row.Scan(&generation)
+	return generation, err
+}
+
 const revision = `-- name: Revision :one
 SELECT id, workspace_id, project_id, case_id, version, content, title, status, tags, search_document, created_by, created_at, change FROM qali.case_revisions WHERE workspace_id = qali.current_workspace() AND project_id = $1 AND case_id = $2 AND id = $3
 `
@@ -1282,6 +1611,23 @@ func (q *Queries) RevokeCI(ctx context.Context, arg RevokeCIParams) (QaliCiCrede
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const rotateInstallation = `-- name: RotateInstallation :one
+UPDATE qali.project_integrations SET sealed = $1, revision=revision+1 WHERE workspace_id=qali.current_workspace() AND project_id = $2 AND id = $3 RETURNING id
+`
+
+type RotateInstallationParams struct {
+	Sealed    []byte
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) RotateInstallation(ctx context.Context, arg RotateInstallationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, rotateInstallation, arg.Sealed, arg.ProjectID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const runSnapshot = `-- name: RunSnapshot :many
@@ -1435,6 +1781,35 @@ func (q *Queries) SaveCase(ctx context.Context, arg SaveCaseParams) error {
 		arg.ID,
 	)
 	return err
+}
+
+const saveDelivery = `-- name: SaveDelivery :execrows
+UPDATE qali.deliveries SET state = $1,attempts = $2,code = $3
+WHERE workspace_id=qali.current_workspace() AND project_id = $4 AND id = $5 AND generation = $6 AND state IN ('pending','retry') AND attempts < $2
+`
+
+type SaveDeliveryParams struct {
+	State      string
+	Attempts   int32
+	Code       int32
+	ProjectID  uuid.UUID
+	ID         uuid.UUID
+	Generation int32
+}
+
+func (q *Queries) SaveDelivery(ctx context.Context, arg SaveDeliveryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveDelivery,
+		arg.State,
+		arg.Attempts,
+		arg.Code,
+		arg.ProjectID,
+		arg.ID,
+		arg.Generation,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveReplayKey = `-- name: SaveReplayKey :exec
@@ -1835,4 +2210,34 @@ func (q *Queries) UpdateAutomationRun(ctx context.Context, arg UpdateAutomationR
 		arg.ID,
 	)
 	return err
+}
+
+const updateLink = `-- name: UpdateLink :execrows
+UPDATE qali.jira_links SET issue_key = $1,remote_at = $2::timestamptz
+WHERE workspace_id=qali.current_workspace() AND project_id = $3 AND installation_id = $4 AND attempt_id = $5
+AND (issue_key = $1 OR issue_key = $6::text) AND (remote_at IS NULL OR remote_at < $2)
+`
+
+type UpdateLinkParams struct {
+	IssueKey       string
+	Updated        time.Time
+	ProjectID      uuid.UUID
+	InstallationID uuid.UUID
+	AttemptID      uuid.UUID
+	Pending        string
+}
+
+func (q *Queries) UpdateLink(ctx context.Context, arg UpdateLinkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateLink,
+		arg.IssueKey,
+		arg.Updated,
+		arg.ProjectID,
+		arg.InstallationID,
+		arg.AttemptID,
+		arg.Pending,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

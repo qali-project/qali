@@ -2709,6 +2709,226 @@ paths:
             },
         },
     }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+        ],
+      "get":
+        {
+          "operationId": "listIntegrations",
+          "tags": ["projects"],
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            {
+                              "$ref": "#/components/schemas/IntegrationHistory",
+                            },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+      "post":
+        {
+          "operationId": "installIntegration",
+          "tags": ["projects"],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        { "$ref": "#/components/schemas/InstallationInput" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "installationId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "delete":
+        {
+          "operationId": "removeIntegration",
+          "tags": ["projects"],
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/rotate:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "installationId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "rotateIntegration",
+          "tags": ["projects"],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema":
+                        { "$ref": "#/components/schemas/IntegrationRotation" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/deliveries/{deliveryId}/retry:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "deliveryId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "retryDelivery",
+          "tags": ["projects"],
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/attempts/{attemptId}/jira:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "attemptId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "jiraIssue",
+          "tags": ["projects"],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema": { "$ref": "#/components/schemas/JiraCommand" },
+                    },
+                },
+            },
+          "responses":
+            {
+              "200":
+                {
+                  "description": "Success.",
+                  "content":
+                    {
+                      "application/json":
+                        {
+                          "schema":
+                            { "$ref": "#/components/schemas/JiraIssue" },
+                        },
+                    },
+                },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
+  /api/v1/workspaces/{workspaceId}/projects/{projectId}/integrations/{installationId}/callback:
+    {
+      "parameters":
+        [
+          { "$ref": "#/components/parameters/WorkspaceId" },
+          { "$ref": "#/components/parameters/ProjectId" },
+          {
+            "name": "installationId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" },
+          },
+        ],
+      "post":
+        {
+          "operationId": "jiraCallback",
+          "tags": ["projects"],
+          "requestBody":
+            {
+              "required": true,
+              "content":
+                {
+                  "application/json":
+                    {
+                      "schema": { "$ref": "#/components/schemas/JiraCallback" },
+                    },
+                },
+            },
+          "security": [{ "integrationSignature": [] }],
+          "description": "Signed relay notification. Authorization uses Qali-HMAC <unix-seconds>:<hex HMAC-SHA256 of timestamp dot raw body>. Triggers authenticated Jira re-read.",
+          "responses":
+            {
+              "204": { "description": "Success." },
+              "default": { "$ref": "#/components/responses/Problem" },
+            },
+        },
+    }
   /api/v1/workspaces/{workspaceId}/projects/{projectId}/reports:
     {
       "parameters":
@@ -3189,6 +3409,7 @@ paths:
     }
 components:
   securitySchemes:
+    integrationSignature: { type: apiKey, in: header, name: Authorization }
     ciBearer: { type: http, scheme: bearer, bearerFormat: qali_ci_ }
     sessionCookie:
       type: apiKey
@@ -3484,6 +3705,111 @@ components:
             "failureKind": { "type": "string" },
             "hasArtifact": { "type": "boolean" },
             "createdAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    InstallationInput:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "destination", "secret"],
+        "properties":
+          {
+            "kind": { "type": "string" },
+            "destination": { "type": "string" },
+            "projectKey": { "type": "string" },
+            "issueType": { "type": "string" },
+            "secret":
+              { "type": "string", "writeOnly": true, "format": "password" },
+            "callbackKey":
+              { "type": "string", "writeOnly": true, "format": "password" },
+          },
+      }
+    IntegrationRotation:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["secret"],
+        "properties":
+          {
+            "secret":
+              { "type": "string", "writeOnly": true, "format": "password" },
+            "callbackKey":
+              { "type": "string", "writeOnly": true, "format": "password" },
+          },
+      }
+    InstallationView:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "projectKey", "host"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "kind": { "type": "string" },
+            "projectKey": { "type": "string" },
+            "host": { "type": "string" },
+          },
+      }
+    DeliveryView:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "event", "state", "attempts", "code", "createdAt"],
+        "properties":
+          {
+            "id": { "type": "string", "format": "uuid" },
+            "event": { "type": "string" },
+            "state": { "type": "string" },
+            "attempts": { "type": "integer" },
+            "code": { "type": "integer" },
+            "createdAt": { "type": "string", "format": "date-time" },
+          },
+      }
+    IntegrationHistory:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["installations", "deliveries"],
+        "properties":
+          {
+            "installations":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/InstallationView" },
+              },
+            "deliveries":
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/DeliveryView" },
+              },
+          },
+      }
+    JiraCommand:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action"],
+        "properties":
+          { "action": { "type": "string" }, "issueKey": { "type": "string" } },
+      }
+    JiraIssue:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["issueKey", "state"],
+        "properties":
+          { "issueKey": { "type": "string" }, "state": { "type": "string" } },
+      }
+    JiraCallback:
+      {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["installationId", "deliveryId", "issueKey"],
+        "properties":
+          {
+            "installationId": { "type": "string", "format": "uuid" },
+            "deliveryId": { "type": "string", "format": "uuid" },
+            "issueKey": { "type": "string" },
           },
       }
     RunReport:
@@ -3891,6 +4217,9 @@ components:
             "canAttach": { "type": "boolean" },
             "canFile": { "type": "boolean" },
             "canChange": { "type": "boolean" },
+            "canLink": { "type": "boolean" },
+            "jiraKey": { "type": "string" },
+            "jiraPending": { "type": "boolean" },
             "defect": { "$ref": "#/components/schemas/Defect" },
           },
       }
