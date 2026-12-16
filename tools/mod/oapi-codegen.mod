@@ -2,7 +2,7 @@ module github.com/qali-project/qali/tools/mod/oapi-codegen
 
 go 1.26
 
-toolchain go1.26.10
+toolchain go1.26.12
 
 tool github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
 

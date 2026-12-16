@@ -2,7 +2,7 @@ module github.com/qali-project/qali/tools/mod/gitleaks
 
 go 1.26
 
-toolchain go1.26.10
+toolchain go1.26.12
 
 tool github.com/zricethezav/gitleaks/v8
 
